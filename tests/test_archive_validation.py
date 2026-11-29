@@ -97,3 +97,29 @@ def test_missing_file_is_not_a_rejected_row(monkeypatch):
     monkeypatch.setattr(s3archive, "_get", missing)
     assert s3archive.fetch_day_counted(1, 2025, 3, 1) == ([], 0)
     assert s3archive.fetch_day(1, 2025, 3, 1) == []
+
+
+def test_corrupt_listing_xml_raises_instead_of_empty_coverage(monkeypatch):
+    """A truncated or non-XML listing body is a corrupt archive response.
+    It must surface as a parse error (mapped by the app to a 502), never as
+    'no archive records' for a station that may have years of data."""
+    import xml.etree.ElementTree as ET
+    from openaq_explorer import catalog, s3archive
+    truncated = b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Contents><Key>records/csv.gz/loc'
+    monkeypatch.setattr(s3archive, "_get", lambda url: truncated)
+    with pytest.raises(ET.ParseError):
+        s3archive.list_months(1)
+    with pytest.raises(ET.ParseError):
+        catalog._list_days(1, 2025, 3)
+
+
+def test_well_formed_listing_still_parses_months(monkeypatch):
+    from openaq_explorer import s3archive
+    body = (
+        '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        '<Contents><Key>records/csv.gz/locationid=1/year=2024/month=11/location-1-20241101.csv.gz</Key></Contents>'
+        '<Contents><Key>records/csv.gz/locationid=1/year=2025/month=03/location-1-20250301.csv.gz</Key></Contents>'
+        '<IsTruncated>false</IsTruncated></ListBucketResult>'
+    ).encode()
+    monkeypatch.setattr(s3archive, "_get", lambda url: body)
+    assert s3archive.list_months(1) == [(2024, 11), (2025, 3)]
