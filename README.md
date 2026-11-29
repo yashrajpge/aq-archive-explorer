@@ -69,7 +69,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 78 tests
+python -m pytest tests/ -q     # 81 tests
 ```
 
 Regenerate or enlarge the station catalog (reads only the keyless archive):
@@ -131,8 +131,9 @@ dropped connections, short reads and HTTP 429/5xx; 404 means no data and other
 HTTP errors are not retried.
 
 If the archive cannot be read (network error, timeout, truncated or undecodable
-file), the API answers with a JSON 502 and the UI shows the message; a month is
-all-or-nothing, so no partial month is displayed.
+file, or a listing whose XML is malformed), the API answers with a JSON 502 and
+the UI shows the message; a corrupt listing is never read as 'no records', and a
+month is all-or-nothing, so no partial month is displayed.
 
 These checks prevent invalid records from poisoning daily means or coverage.
 They do not certify sensor accuracy, correct units, or complete data. The month
