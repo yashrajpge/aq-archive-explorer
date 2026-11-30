@@ -72,6 +72,11 @@ Tests (no network needed):
 python -m pytest tests/ -q     # 81 tests
 ```
 
+Every push and pull request runs the same suite on GitHub Actions against Python 3.10
+and 3.12 ([workflow](.github/workflows/tests.yml), [runs](../../actions)); 3.10 is the
+oldest supported spelling because the parser normalizes the "Z" timestamp suffix that
+3.10's `fromisoformat` rejects.
+
 Regenerate or enlarge the station catalog (reads only the keyless archive):
 
 ```bash
