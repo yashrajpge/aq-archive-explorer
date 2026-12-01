@@ -91,7 +91,7 @@
       <canvas id="chart" width="940" height="260"></canvas>
       <div id="dSum" class="kv" style="margin-top:10px"></div>
       <table id="dTable" style="display:none">
-        <thead><tr><th>Date (local)</th><th>Mean</th><th>Min</th><th>Max</th><th>Coverage</th></tr></thead>
+        <thead><tr><th>Date (local)</th><th>Mean</th><th>Min</th><th>Max</th><th>Samples</th><th>Coverage</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -132,7 +132,7 @@ async function loadStations(q) {
       <h3>${esc(s.station || s.name)} ${stalenessBadge(s.last_month)}</h3>
       <div class="meta">${esc(s.city || '—')} · ${s.parameters.join(', ')} ·
         coverage ${s.first_month} → ${s.last_month} (${s.n_months} months) ·
-        ${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}</div>
+        ${s.lat == null ? 'coordinates unknown' : s.lat.toFixed(3) + ', ' + s.lon.toFixed(3)}</div>
     </div>`).join('');
 }
 // Parse a JSON reply; a non-JSON error page becomes a readable message.
@@ -149,7 +149,9 @@ async function openStation(i) {
   const s = stations[i];
   $('detail').style.display = 'block';
   $('dName').textContent = s.name;
-  $('dMeta').textContent = `Provider tag: ${s.provider || '—'} · Coordinates ${s.lat}, ${s.lon}`;
+  $('dMeta').textContent = (s.lat == null || s.lon == null)
+    ? 'Outside the catalog sample: coordinates and full parameter list unknown - parameter choices default to pm25.'
+    : `Provider tag: ${s.provider || '—'} · Coordinates ${s.lat}, ${s.lon}`;
   $('dSrc').textContent = '';
   $('dCov').textContent = 'Checking live archive coverage…';
   $('dTable').style.display = 'none';
@@ -217,7 +219,8 @@ async function loadMonth(lid) {
   tb.innerHTML = d.days.map(x => `
     <tr class="${x.suspect ? 'sus' : (x.coverage >= 2/3 && x.mean > (d.standard?.threshold ?? 1e9) ? 'exc' : '')}">
       <td>${x.date}${x.suspect ? ' ⚠' : ''}</td><td>${x.mean.toFixed(1)}</td><td>${x.vmin.toFixed(1)}</td>
-      <td>${x.vmax.toFixed(1)}</td><td>${(x.coverage*100).toFixed(0)}%</td></tr>`).join('');
+      <td>${x.vmax.toFixed(1)}</td><td>${x.n_samples}/${x.expected_samples}</td>
+      <td>${(x.coverage*100).toFixed(0)}%</td></tr>`).join('');
   $('dTable').style.display = 'table';
 }
 
@@ -286,7 +289,7 @@ async function boot() {
     if (!covResponse.ok) { $('status').textContent = cov.error || `Could not read location ${lid}.`; return; }
     if (!cov.n_months) { $('status').textContent = `No archive records for location ${lid}.`; return; }
     stations.push({location_id: lid, name: `Location ${lid}`, station: `Location ${lid}`,
-      city: '', provider: '', lat: 0, lon: 0, parameters: ['pm25'],
+      city: '', provider: '', lat: null, lon: null, parameters: ['pm25'],
       first_month: cov.months[0], last_month: cov.months[cov.months.length-1],
       n_months: cov.n_months});
     i = stations.length - 1;
