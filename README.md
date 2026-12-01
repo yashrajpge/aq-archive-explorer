@@ -16,8 +16,8 @@ hidden.
   the 2023-24 gap visible). Staleness badges: green (data through last ~2 months), amber
   (≤ 1 year old), red (older).
 - **Daily detail on demand.** Pick a station and month: the app reads that month's
-  day-files from the archive and shows daily mean/min/max with per-day sampling coverage
-  (coverage is cadence-aware: hourly, 30-min and 15-min schedules are each compared
+  day-files from the archive and shows daily mean/min/max with per-day sample counts
+  and sampling coverage (coverage is cadence-aware: hourly, 30-min and 15-min schedules are each compared
   against their own expected sample count).
 - **Exceedance counting against named reference levels.** US EPA 24h PM2.5 (35 µg/m³),
   WHO 2021 24h PM2.5 (15 µg/m³), India NAAQS 24h PM2.5 (60 µg/m³) and PM10 (100 µg/m³),
