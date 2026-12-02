@@ -7,6 +7,8 @@ the archive's actual coverage window, never a 'live' claim).
 Run:  python app.py  ->  http://localhost:5000
 """
 import os
+import threading
+import time
 import xml.etree.ElementTree as ET
 import zlib
 from flask import Flask, jsonify, request, send_file
@@ -18,6 +20,32 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 CATALOG_PATH = os.path.join(BASE, "data", "catalog.json")
 
 app = Flask(__name__)
+
+# In-process cache for month fetches. One "Load month" reads ~30 archive day
+# files; toggling the parameter or reference level must not read them again.
+# Past months are effectively immutable, and a live month may lag new archive
+# files by up to MONTH_CACHE_TTL seconds.
+MONTH_CACHE_TTL = 600        # seconds
+MONTH_CACHE_MAX = 32         # distinct station-months held at once
+_MONTH_CACHE: dict = {}      # (location_id, year, month) -> (stored_at, result)
+_MONTH_CACHE_LOCK = threading.Lock()
+
+
+def _fetch_month_counted(lid: int, year: int, month: int):
+    """fetch_month_counted with a bounded TTL cache; failures are never cached."""
+    key = (lid, year, month)
+    now = time.monotonic()
+    with _MONTH_CACHE_LOCK:
+        hit = _MONTH_CACHE.get(key)
+        if hit is not None and now - hit[0] < MONTH_CACHE_TTL:
+            return hit[1]
+    result = s3archive.fetch_month_counted(lid, year, month)
+    with _MONTH_CACHE_LOCK:
+        if len(_MONTH_CACHE) >= MONTH_CACHE_MAX and key not in _MONTH_CACHE:
+            oldest = min(_MONTH_CACHE, key=lambda k: _MONTH_CACHE[k][0])
+            del _MONTH_CACHE[oldest]
+        _MONTH_CACHE[key] = (now, result)
+    return result
 
 
 def _catalog():
@@ -102,7 +130,7 @@ def api_month(lid: int, year: int, month: int):
         if st["parameter"] != param:
             return jsonify(error="standard does not match requested parameter",
                            parameter=param, standard_parameter=st["parameter"]), 400
-    rows, rejected = s3archive.fetch_month_counted(lid, year, month)
+    rows, rejected = _fetch_month_counted(lid, year, month)
     stats = [s for s in aggregate.daily_stats(rows) if s.parameter == param]
     n_other_units = 0
     if st is not None:
