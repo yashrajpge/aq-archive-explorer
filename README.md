@@ -69,7 +69,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 81 tests
+python -m pytest tests/ -q     # 87 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -139,6 +139,13 @@ If the archive cannot be read (network error, timeout, truncated or undecodable
 file, or a listing whose XML is malformed), the API answers with a JSON 502 and
 the UI shows the message; a corrupt listing is never read as 'no records', and a
 month is all-or-nothing, so no partial month is displayed.
+
+One "Load month" reads about 30 archive day files. Repeat views of the same
+station-month within 10 minutes are served from a small in-process cache (at most
+32 station-months, oldest evicted first), so toggling the parameter or reference
+level does not re-read the archive. Past months are effectively immutable; the
+current month can lag newly archived files by up to those 10 minutes. Failures
+are never cached - an archive error is retried against the archive, not replayed.
 
 These checks prevent invalid records from poisoning daily means or coverage.
 They do not certify sensor accuracy, correct units, or complete data. The month
