@@ -14,6 +14,7 @@ def client(monkeypatch):
     def no_network(*args):
         raise AssertionError("invalid request reached archive")
     monkeypatch.setattr(web.s3archive, "fetch_day_counted", no_network)
+    web._MONTH_CACHE.clear()
     return web.app.test_client()
 
 
