@@ -92,7 +92,14 @@ def _list_days(location_id: int, year: int, month: int) -> list[int]:
     days = []
     for key in root.iter(s3archive.NS + "Key"):
         base = key.text.rsplit("-", 1)[-1]  # yyyymmdd.csv.gz
-        days.append(int(base[6:8]))
+        try:
+            day = int(base[6:8])
+            if not (1 <= day <= 31):
+                raise ValueError("day out of range")
+        except (IndexError, ValueError) as e:
+            raise s3archive.CorruptListingError(
+                f"unexpected key in archive listing: {key.text!r}") from e
+        days.append(day)
     return sorted(days)
 
 
