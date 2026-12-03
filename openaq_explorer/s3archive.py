@@ -51,6 +51,16 @@ class Coverage:
         return f"{y1}-{m1:02d} through {y2}-{m2:02d}"
 
 
+class CorruptListingError(OSError):
+    """A listing key whose shape the archive record layout cannot produce.
+
+    Subclasses OSError so the app maps it to the same JSON 502 as other
+    unreadable-archive failures. It must be raised, never skipped: silently
+    dropping a malformed key could undercount a station's months and show a
+    shorter coverage window than the archive really has.
+    """
+
+
 RETRY_STATUS = {429, 500, 502, 503, 504}   # S3 answers 503 SlowDown under load
 ATTEMPTS = 3
 _sleep = time.sleep
@@ -93,10 +103,16 @@ def list_months(location_id: int) -> list[tuple[int, int]]:
             url += f"&continuation-token={urllib.parse.quote(token)}"
         root = ET.fromstring(_get(url))
         for key in root.iter(NS + "Key"):
-            parts = key.text.split("/")
             # records/csv.gz/locationid=ID/year=YYYY/month=MM/location-...csv.gz
-            y = int(parts[3].split("=")[1])
-            m = int(parts[4].split("=")[1])
+            parts = key.text.split("/")
+            try:
+                y = int(parts[3].split("=")[1])
+                m = int(parts[4].split("=")[1])
+                if not (1 <= m <= 12):
+                    raise ValueError("month out of range")
+            except (IndexError, ValueError) as e:
+                raise CorruptListingError(
+                    f"unexpected key in archive listing: {key.text!r}") from e
             months.add((y, m))
         trunc = root.find(NS + "IsTruncated")
         if trunc is not None and trunc.text == "true":
