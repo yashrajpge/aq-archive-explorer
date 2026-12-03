@@ -69,7 +69,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 87 tests
+python -m pytest tests/ -q     # 91 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -136,9 +136,11 @@ dropped connections, short reads and HTTP 429/5xx; 404 means no data and other
 HTTP errors are not retried.
 
 If the archive cannot be read (network error, timeout, truncated or undecodable
-file, or a listing whose XML is malformed), the API answers with a JSON 502 and
-the UI shows the message; a corrupt listing is never read as 'no records', and a
-month is all-or-nothing, so no partial month is displayed.
+file, or a listing whose XML or key layout is malformed), the API answers with a
+JSON 502 and the UI shows the message; a corrupt listing is never read as 'no
+records', an impossible listing key (e.g. month 99) is never silently dropped in
+a way that would shorten a station's coverage window, and a month is
+all-or-nothing, so no partial month is displayed.
 
 One "Load month" reads about 30 archive day files. Repeat views of the same
 station-month within 10 minutes are served from a small in-process cache (at most
