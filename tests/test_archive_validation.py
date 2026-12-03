@@ -123,3 +123,44 @@ def test_well_formed_listing_still_parses_months(monkeypatch):
     ).encode()
     monkeypatch.setattr(s3archive, "_get", lambda url: body)
     assert s3archive.list_months(1) == [(2024, 11), (2025, 3)]
+
+
+def test_malformed_listing_key_raises_never_partial_coverage(monkeypatch):
+    """A listing with one good and one impossible key must fail loudly (mapped
+    by the app to a 502), not report only the parseable months."""
+    from openaq_explorer import s3archive
+    body = (
+        '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        '<Contents><Key>records/csv.gz/locationid=1/year=2024/month=11/location-1-20241101.csv.gz</Key></Contents>'
+        '<Contents><Key>records/csv.gz/locationid=1/year=2024/month=99/location-1-20249901.csv.gz</Key></Contents>'
+        '<IsTruncated>false</IsTruncated></ListBucketResult>'
+    ).encode()
+    monkeypatch.setattr(s3archive, "_get", lambda url: body)
+    with pytest.raises(s3archive.CorruptListingError):
+        s3archive.list_months(1)
+    # and it is an OSError, so the app's archive-failure handler maps it to 502
+    assert issubclass(s3archive.CorruptListingError, OSError)
+
+
+def test_missing_key_segments_raise_instead_of_crashing(monkeypatch):
+    from openaq_explorer import s3archive
+    body = (
+        '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        '<Contents><Key>records/csv.gz/locationid=1/README</Key></Contents>'
+        '<IsTruncated>false</IsTruncated></ListBucketResult>'
+    ).encode()
+    monkeypatch.setattr(s3archive, "_get", lambda url: body)
+    with pytest.raises(s3archive.CorruptListingError):
+        s3archive.list_months(1)
+
+
+def test_list_days_rejects_impossible_day_keys(monkeypatch):
+    from openaq_explorer import catalog, s3archive
+    body = (
+        '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        '<Contents><Key>records/csv.gz/locationid=1/year=2025/month=03/location-1-20250340.csv.gz</Key></Contents>'
+        '<IsTruncated>false</IsTruncated></ListBucketResult>'
+    ).encode()
+    monkeypatch.setattr(s3archive, "_get", lambda url: body)
+    with pytest.raises(s3archive.CorruptListingError):
+        catalog._list_days(1, 2025, 3)
