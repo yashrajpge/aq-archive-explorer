@@ -41,9 +41,9 @@ def same_units(a: str, b: str) -> bool:
 def expected_samples(datetimes: list[str]) -> int:
     """Estimate the day's scheduled sample count from observed spacing.
 
-    Hourly cadence -> 24; 30-min -> 48; 15-min -> 96. Falls back to 24 when
-    spacing cannot be determined (single sample days count as 1/24 by design;
-    callers should treat low coverage as 'thin day')."""
+    Hourly cadence -> 24; 30-min -> 48; 15-min -> 96; 5-min -> 288. Falls back
+    to 24 when spacing cannot be determined (single sample days count as 1/24
+    by design; callers should treat low coverage as 'thin day')."""
     if len(datetimes) < 3:
         return HOURLY_DAY
     from datetime import datetime as _dt
@@ -53,6 +53,8 @@ def expected_samples(datetimes: list[str]) -> int:
         return HOURLY_DAY
     gaps.sort()
     med = gaps[len(gaps) // 2]
+    if med <= 390:      # ~5 min: without this rung a 5-min day counted against
+        return 288      # 96 and a half-full day showed as full coverage
     if med <= 960:      # ~15 min
         return 96
     if med <= 1920:     # ~30 min
