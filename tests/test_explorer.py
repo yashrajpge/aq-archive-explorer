@@ -123,3 +123,23 @@ def test_ugm3_spellings_are_one_unit():
     (s,) = aggregate.daily_stats(rows)
     assert s.n_samples == 3 and s.mean == 20.0 and s.units == "µg/m³"
     assert aggregate.same_units("ug/m3", "µg/m³") and not aggregate.same_units("ppm", "µg/m³")
+
+
+def test_five_minute_cadence_expected_288():
+    rows = [row(f"2025-03-10T{h:02d}:{m:02d}:00+00:00", 10.0)
+            for h in range(24) for m in range(0, 60, 5)]
+    s = aggregate.daily_stats(rows)[0]
+    assert s.expected_samples == 288 and s.n_samples == 288 and s.coverage == 1.0
+
+
+def test_half_day_of_five_minute_data_is_thin_not_full():
+    # Before the 5-min rung this scored 144/96 -> capped at 1.0 (full day).
+    rows = [row(f"2025-03-10T{h:02d}:{m:02d}:00+00:00", 10.0)
+            for h in range(12) for m in range(0, 60, 5)]
+    s = aggregate.daily_stats(rows)[0]
+    assert s.expected_samples == 288 and s.n_samples == 144
+    assert s.coverage == 0.5
+    # and a thin 5-min day above the threshold is excluded from exceedances
+    heavy = [dict(r, value=100.0) for r in rows]
+    (s2,) = aggregate.daily_stats(heavy)
+    assert aggregate.exceedance_days([s2], 35.0) == []
