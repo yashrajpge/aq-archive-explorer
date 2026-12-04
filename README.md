@@ -17,8 +17,9 @@ hidden.
   (≤ 1 year old), red (older).
 - **Daily detail on demand.** Pick a station and month: the app reads that month's
   day-files from the archive and shows daily mean/min/max with per-day sample counts
-  and sampling coverage (coverage is cadence-aware: hourly, 30-min and 15-min schedules are each compared
-  against their own expected sample count).
+  and sampling coverage (coverage is cadence-aware: hourly, 30-min, 15-min and 5-min
+  schedules are each compared against their own expected sample count, so a half day
+  of 5-minute data shows as thin, not full).
 - **Exceedance counting against named reference levels.** US EPA 24h PM2.5 (35 µg/m³),
   WHO 2021 24h PM2.5 (15 µg/m³), India NAAQS 24h PM2.5 (60 µg/m³) and PM10 (100 µg/m³),
   US EPA 24h PM10 (150 µg/m³) - each with its source. These are daily screening levels,
@@ -69,7 +70,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 91 tests
+python -m pytest tests/ -q     # 93 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
