@@ -240,7 +240,9 @@ function drawChart(days, threshold) {
   if (!days.length) return;
   const pad = {l: 40, r: 8, t: 12, b: 22};
   const W = cssW - pad.l - pad.r, H = cssH - pad.t - pad.b;
-  const vmax = Math.max(threshold || 0, ...days.map(d => d.vmax)) * 1.08;
+  // Guard the scale: with no threshold and only negative (fault) readings,
+  // the raw max would be negative and flip every bar.
+  const vmax = Math.max(1e-9, Math.max(threshold || 0, ...days.map(d => d.vmax)) * 1.08);
   ctx.strokeStyle = '#243040'; ctx.fillStyle = '#8fa1b3'; ctx.font = '11px sans-serif';
   for (let i = 0; i <= 4; i++) {
     const v = vmax * i / 4, y = pad.t + H - H * i / 4;
@@ -254,7 +256,9 @@ function drawChart(days, threshold) {
   const step = Math.max(1, Math.ceil(days.length / Math.max(4, Math.floor(W / 34))));
   days.forEach((d, i) => {
     const x = pad.l + i * W / days.length;
-    const h = H * d.mean / vmax;
+    // Negative means are archived sensor faults: they stay visible in the
+    // table but cannot be drawn below the axis, so the bar clamps to zero.
+    const h = Math.max(0, H * d.mean / vmax);
     const hot = threshold && d.coverage >= 2/3 && d.mean > threshold;
     ctx.fillStyle = d.suspect ? '#f0b429' : (hot ? '#e5534b' : (d.coverage < 2/3 ? '#3a4a5c' : '#4fb3ff'));
     ctx.fillRect(x, pad.t + H - h, bw, h);
