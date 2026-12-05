@@ -143,3 +143,38 @@ def test_half_day_of_five_minute_data_is_thin_not_full():
     heavy = [dict(r, value=100.0) for r in rows]
     (s2,) = aggregate.daily_stats(heavy)
     assert aggregate.exceedance_days([s2], 35.0) == []
+
+
+def test_ten_minute_cadence_counts_against_144():
+    # A 10-min schedule has 144 slots; the discrete rungs counted it against
+    # 96, so a day missing a third of its samples showed as full coverage.
+    rows = [row(f"2025-03-10T{h:02d}:{m:02d}:00+00:00", 10.0)
+            for h in range(24) for m in range(0, 60, 10)]
+    s = aggregate.daily_stats(rows)[0]
+    assert s.expected_samples == 144 and s.n_samples == 144 and s.coverage == 1.0
+
+
+def test_two_thirds_of_a_ten_minute_day_is_thin_not_full():
+    rows = [row(f"2025-03-10T{h:02d}:{m:02d}:00+00:00", 10.0)
+            for h in range(16) for m in range(0, 60, 10)]
+    s = aggregate.daily_stats(rows)[0]
+    assert s.expected_samples == 144 and s.n_samples == 96
+    assert abs(s.coverage - 2 / 3) < 1e-9
+
+
+def test_one_minute_cadence_counts_against_1440():
+    # A quarter day of 1-min data used to score 360/288 -> capped at 1.0.
+    rows = [row(f"2025-03-10T{h:02d}:{m:02d}:00+00:00", 10.0)
+            for h in range(6) for m in range(60)]
+    s = aggregate.daily_stats(rows)[0]
+    assert s.expected_samples == 1440 and s.n_samples == 360
+    assert s.coverage == 0.25
+
+
+def test_twenty_minute_cadence_counts_against_72():
+    # 20-min spacing used to fall into the 30-min rung: 48 expected, so a
+    # 48-sample day showed full though it lacked a third of the schedule.
+    rows = [row(f"2025-03-10T{h:02d}:{m:02d}:00+00:00", 10.0)
+            for h in range(24) for m in range(0, 60, 20)]
+    s = aggregate.daily_stats(rows)[0]
+    assert s.expected_samples == 72 and s.n_samples == 72 and s.coverage == 1.0
