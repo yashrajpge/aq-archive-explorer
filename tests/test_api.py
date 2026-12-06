@@ -64,6 +64,15 @@ def test_no_standard_remains_supported(client, monkeypatch):
     assert response.json["days"] == [] and "standard" not in response.json
 
 
+def test_empty_standard_param_means_no_standard(client, monkeypatch):
+    # The UI's deep link sends standard= (empty) when the parameter has no
+    # reference level; the API must treat it as absent, not as an unknown key.
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", lambda *args: ([], 0))
+    r = client.get("/api/station/1/month/2025/2?parameter=o3&standard=")
+    assert r.status_code == 200
+    assert "standard" not in r.json and "n_exceedance" not in r.json
+
+
 def test_rejected_rows_summed_across_days(client, monkeypatch):
     monkeypatch.setattr(web.s3archive, "fetch_day_counted",
                         lambda lid, y, m, d: ([], 2 if d in (1, 2) else 0))
