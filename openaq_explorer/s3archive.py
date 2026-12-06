@@ -104,13 +104,14 @@ def list_months(location_id: int) -> list[tuple[int, int]]:
         root = ET.fromstring(_get(url))
         for key in root.iter(NS + "Key"):
             # records/csv.gz/locationid=ID/year=YYYY/month=MM/location-...csv.gz
-            parts = key.text.split("/")
             try:
+                parts = key.text.split("/")
                 y = int(parts[3].split("=")[1])
                 m = int(parts[4].split("=")[1])
                 if not (1 <= m <= 12):
                     raise ValueError("month out of range")
-            except (IndexError, ValueError) as e:
+            except (IndexError, ValueError, AttributeError) as e:
+                # AttributeError covers an empty <Key/> element (text is None).
                 raise CorruptListingError(
                     f"unexpected key in archive listing: {key.text!r}") from e
             months.add((y, m))
