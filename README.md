@@ -27,7 +27,8 @@ hidden.
   not regulatory determinations (the legal standards have statistical forms, e.g. the US
   level is a 98th percentile over 3 years, that this tool does not compute). Days below
   2/3 sampling coverage are excluded from counting, mirroring the ≥16-of-24-hours
-  convention used for 24-hour sub-indices.
+  convention used for 24-hour sub-indices. A parameter with no reference level
+  (e.g. ozone) shows its daily stats plainly, without exceedance counting.
 - **Quality flags, not silent cleanup.** Days with one constant reading at ≥90% coverage
   (a stuck-sensor sign) and days peaking above 1000 µg/m³ (beyond standard AQI scales,
   likely sensor faults) are flagged amber and called out in the summary - shown as
@@ -71,7 +72,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 97 tests
+python -m pytest tests/ -q     # 101 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
