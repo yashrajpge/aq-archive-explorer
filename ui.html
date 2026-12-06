@@ -203,18 +203,31 @@ async function loadMonth(lid) {
   }
   drawChart(d.days, d.standard ? d.standard.threshold : null);
   const thin = d.days.filter(x => x.coverage < 2/3).length;
-  $('dSum').innerHTML =
-    `<b>${d.n_days}</b> local days · <b class="exc">${d.n_exceedance}</b> days above ` +
-    `${d.standard.threshold} ${d.standard.units} (${esc(d.standard.label)}) among ` +
-    `${d.n_valid_days} days with ≥2/3 coverage` +
-    (thin ? ` · ${thin} thin day(s) excluded from exceedance counting` : '') +
-    (d.n_days_other_units ? ` · <b style="color:var(--amber)">${d.n_days_other_units} day-series in other units left out: they cannot be compared with ${esc(d.standard.units)}</b>` : '') +
-    (d.n_rejected_rows ? ` · <b style="color:var(--amber)">${d.n_rejected_rows} archive row(s) rejected as invalid (all parameters this month); sample counts may be understated</b>` : '') +
-    (d.n_suspect ? ` · <b style="color:var(--amber)">${d.n_suspect} suspect day(s): one constant reading all day - a stuck-sensor sign` +
-     (d.n_suspect_exceedance ? ` (${d.n_suspect_exceedance} of them counted above the threshold)` : '') + '</b>' : '') +
-    (() => { const sp = d.days.filter(x => x.vmax > 1000).length;
-      return sp ? ` · <b style="color:var(--amber)">${sp} day(s) peak above 1000 ${esc(d.days[0]?.units || 'µg/m³')} - beyond standard AQI scales, likely sensor faults, shown as archived</b>` : ''; })() +
-    `<br>Threshold source: ${esc(d.standard.source)}`;
+  // Notes that do not depend on a reference level stay shared between the
+  // exceedance summary and the no-reference-level summary.
+  const rejectedNote = d.n_rejected_rows ? ` · <b style="color:var(--amber)">${d.n_rejected_rows} archive row(s) rejected as invalid (all parameters this month); sample counts may be understated</b>` : '';
+  const suspectNote = d.n_suspect ? ` · <b style="color:var(--amber)">${d.n_suspect} suspect day(s): one constant reading all day - a stuck-sensor sign` +
+    (d.standard && d.n_suspect_exceedance ? ` (${d.n_suspect_exceedance} of them counted above the threshold)` : '') + '</b>' : '';
+  const spikeNote = (() => { const sp = d.days.filter(x => x.vmax > 1000).length;
+    return sp ? ` · <b style="color:var(--amber)">${sp} day(s) peak above 1000 ${esc(d.days[0]?.units || 'µg/m³')} - beyond standard AQI scales, likely sensor faults, shown as archived</b>` : ''; })();
+  if (d.standard) {
+    $('dSum').innerHTML =
+      `<b>${d.n_days}</b> local days · <b class="exc">${d.n_exceedance}</b> days above ` +
+      `${d.standard.threshold} ${d.standard.units} (${esc(d.standard.label)}) among ` +
+      `${d.n_valid_days} days with ≥2/3 coverage` +
+      (thin ? ` · ${thin} thin day(s) excluded from exceedance counting` : '') +
+      (d.n_days_other_units ? ` · <b style="color:var(--amber)">${d.n_days_other_units} day-series in other units left out: they cannot be compared with ${esc(d.standard.units)}</b>` : '') +
+      rejectedNote + suspectNote + spikeNote +
+      `<br>Threshold source: ${esc(d.standard.source)}`;
+  } else {
+    // No reference level for this parameter (e.g. a deep-linked o3 station):
+    // show the daily stats plainly instead of crashing on d.standard.
+    $('dSum').innerHTML =
+      `<b>${d.n_days}</b> local days for ${esc(d.parameter)} · no reference level for this ` +
+      `parameter - daily stats only, no exceedance counting` +
+      (thin ? ` · ${thin} thin day(s) below 2/3 coverage` : '') +
+      rejectedNote + suspectNote + spikeNote;
+  }
   const tb = $('dTable').querySelector('tbody');
   tb.innerHTML = d.days.map(x => `
     <tr class="${x.suspect ? 'sus' : (x.coverage >= 2/3 && x.mean > (d.standard?.threshold ?? 1e9) ? 'exc' : '')}">
