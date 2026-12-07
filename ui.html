@@ -145,7 +145,9 @@ function esc(s){ const d=document.createElement('div'); d.textContent=s||''; ret
 let monthRequest = 0;
 
 async function openStation(i) {
-  ++monthRequest;
+  // A newer station pick supersedes this one: coverage and standards replies
+  // that arrive late must not overwrite the newer pick's panel.
+  const req = ++monthRequest;
   const s = stations[i];
   $('detail').style.display = 'block';
   $('dName').textContent = s.name;
@@ -158,8 +160,16 @@ async function openStation(i) {
   $('dSum').textContent = '';
   const covResponse = await fetch(`/api/station/${s.location_id}/coverage`);
   const cov = await readJson(covResponse);
+  if (req !== monthRequest) return;   // stale reply; a newer pick owns the panel
   if (!covResponse.ok) {
     $('dCov').textContent = cov.error || 'Could not read archive coverage.';
+    // Do not leave the previous station's controls live under this name.
+    $('dMonth').innerHTML = '';
+    $('dParam').innerHTML = '';
+    $('dStd').innerHTML = '';
+    $('loadBtn').disabled = true;
+    $('loadBtn').onclick = null;
+    drawChart([], null);
     return;
   }
   $('dCov').innerHTML = `<b>Archive coverage: ${cov.window}</b> (${cov.n_months} months with records)`;
@@ -167,6 +177,7 @@ async function openStation(i) {
     .map(m => `<option>${m}</option>`).join('');
   $('dParam').innerHTML = s.parameters.map(p => `<option ${p==='pm25'?'selected':''}>${p}</option>`).join('');
   const std = await (await fetch('/api/standards')).json();
+  if (req !== monthRequest) return;   // stale reply; a newer pick owns the panel
   const updateStandards = () => {
     ++monthRequest;
     const previous = $('dStd').value;
