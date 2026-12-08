@@ -120,7 +120,11 @@ def list_months(location_id: int) -> list[tuple[int, int]]:
             tok = root.find(NS + "NextContinuationToken")
             token = tok.text if tok is not None else ""
             if not token:
-                break
+                # A truncated listing without a continuation token is corrupt,
+                # not the end of the station's records: stopping here would
+                # undercount the months and show a shorter coverage window.
+                raise CorruptListingError(
+                    "truncated archive listing without a continuation token")
         else:
             break
     return sorted(months)
