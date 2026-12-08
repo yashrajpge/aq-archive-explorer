@@ -72,7 +72,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 101 tests
+python -m pytest tests/ -q     # 103 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
