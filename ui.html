@@ -120,7 +120,13 @@ function stalenessBadge(lastMonth) {
 async function loadStations(q) {
   $('status').textContent = 'Loading stations…';
   const r = await fetch('/api/stations' + (q ? '?q=' + encodeURIComponent(q) : ''));
-  const d = await r.json();
+  const d = await readJson(r);
+  if (!r.ok) {
+    // e.g. an unreadable catalog file: show the error, never a stuck spinner
+    $('status').textContent = d.error || 'Could not load the station list.';
+    $('list').innerHTML = '';
+    return;
+  }
   stations = d.stations;
   $('status').textContent = q
     ? (d.shown < d.count ? `Showing ${d.shown} of ${d.count}` : `${d.count}`) + ` stations matching “${q}”`
