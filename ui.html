@@ -227,6 +227,10 @@ async function loadMonth(lid) {
     (d.standard && d.n_suspect_exceedance ? ` (${d.n_suspect_exceedance} of them counted above the threshold)` : '') + '</b>' : '';
   const spikeNote = (() => { const sp = d.days.filter(x => x.vmax > 1000).length;
     return sp ? ` · <b style="color:var(--amber)">${sp} day(s) peak above 1000 ${esc(d.days[0]?.units || 'µg/m³')} - beyond standard AQI scales, likely sensor faults, shown as archived</b>` : ''; })();
+  // A station away from UTC has day files that spill into the neighbouring
+  // months; those days are left out here (they belong to that month's view).
+  const edgeNote = d.n_edge_days_outside_month
+    ? ` · ${d.n_edge_days_outside_month} day-series from the neighbouring month(s) left out of this view` : '';
   if (d.standard) {
     $('dSum').innerHTML =
       `<b>${d.n_days}</b> local days · <b class="exc">${d.n_exceedance}</b> days above ` +
@@ -234,7 +238,7 @@ async function loadMonth(lid) {
       `${d.n_valid_days} days with ≥2/3 coverage` +
       (thin ? ` · ${thin} thin day(s) excluded from exceedance counting` : '') +
       (d.n_days_other_units ? ` · <b style="color:var(--amber)">${d.n_days_other_units} day-series in other units left out: they cannot be compared with ${esc(d.standard.units)}</b>` : '') +
-      rejectedNote + suspectNote + spikeNote +
+      rejectedNote + suspectNote + spikeNote + edgeNote +
       `<br>Threshold source: ${esc(d.standard.source)}`;
   } else {
     // No reference level for this parameter (e.g. a deep-linked o3 station):
@@ -243,7 +247,7 @@ async function loadMonth(lid) {
       `<b>${d.n_days}</b> local days for ${esc(d.parameter)} · no reference level for this ` +
       `parameter - daily stats only, no exceedance counting` +
       (thin ? ` · ${thin} thin day(s) below 2/3 coverage` : '') +
-      rejectedNote + suspectNote + spikeNote;
+      rejectedNote + suspectNote + spikeNote + edgeNote;
   }
   const tb = $('dTable').querySelector('tbody');
   tb.innerHTML = d.days.map(x => `
