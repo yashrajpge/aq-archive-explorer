@@ -131,7 +131,17 @@ def api_month(lid: int, year: int, month: int):
             return jsonify(error="standard does not match requested parameter",
                            parameter=param, standard_parameter=st["parameter"]), 400
     rows, rejected = _fetch_month_counted(lid, year, month)
-    stats = [s for s in aggregate.daily_stats(rows) if s.parameter == param]
+    # A UTC day file spans two local dates for any station away from UTC, so the
+    # month's first file can hold the previous month's last local day and the
+    # last file the next month's first. Those days belong to the neighbouring
+    # month's view: labelled here they would show the wrong month, and one that
+    # reaches 2/3 coverage on both sides of the boundary would be counted as an
+    # exceedance day twice, once in each month's response.
+    prefix = f"{year:04d}-{month:02d}-"
+    all_stats = aggregate.daily_stats(rows)
+    month_stats = [s for s in all_stats if s.date.startswith(prefix)]
+    n_edge_outside = len(all_stats) - len(month_stats)
+    stats = [s for s in month_stats if s.parameter == param]
     n_other_units = 0
     if st is not None:
         # A threshold in one unit must never be compared with values in another.
@@ -145,6 +155,8 @@ def api_month(lid: int, year: int, month: int):
         # all parameters in the month files, not only the requested one
         "n_rejected_rows": rejected,
         "n_days_other_units": n_other_units,
+        # day-series dropped because their local date is outside this month
+        "n_edge_days_outside_month": n_edge_outside,
     }
     out["n_suspect"] = sum(1 for s in stats if s.suspect)
     if st is not None:
