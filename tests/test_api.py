@@ -112,7 +112,7 @@ def test_partial_first_day_of_the_month_is_kept(client, monkeypatch):
 
 def test_rejected_rows_summed_across_days(client, monkeypatch):
     monkeypatch.setattr(web.s3archive, "fetch_day_counted",
-                        lambda lid, y, m, d: ([], 2 if d in (1, 2) else 0))
+                        lambda lid, y, m, d: ([], 2 if (m, d) in ((2, 1), (2, 2)) else 0))
     response = client.get("/api/station/1/month/2025/2?parameter=pm25")
     assert response.json["n_rejected_rows"] == 4
 
