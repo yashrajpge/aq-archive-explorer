@@ -72,7 +72,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 103 tests
+python -m pytest tests/ -q     # 105 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -174,8 +174,11 @@ tests/           unit tests over parsing, aggregation, flags, standards
 
 Archive record layout: `records/csv.gz/locationid={id}/year={yyyy}/month={mm}/location-{id}-{yyyymmdd}.csv.gz`,
 each a gzipped CSV of measurements with location name, coordinates, parameter, units and
-timezone-aware timestamps. Daily stats group by each record's own local date; edge days
-at month boundaries can be partial and simply show lower coverage.
+timezone-aware timestamps. Daily stats group by each record's own local date, so the
+month's first and last days can be partial (their other hours sit in the neighbouring
+month's files) and simply show lower coverage. Day-series whose local date falls outside
+the month you asked for are left out of that view and counted in the response, since they
+belong to the neighbouring month - counting them in both would double-count a boundary day.
 
 ## Data attribution and honesty notes
 
