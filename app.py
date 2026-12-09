@@ -113,8 +113,10 @@ def api_coverage(lid: int):
 def api_month(lid: int, year: int, month: int):
     """Daily aggregates for one station-month, one parameter.
 
-    Fetches each UTC day file and regroups by each row's local date; edge
-    days at month boundaries can be partial and show a lower coverage.
+    Reads the month's UTC day files plus the two boundary files, then regroups
+    by each row's local date, so the month's first and last local days are
+    complete (their remaining hours sit in the neighbouring UTC files). Days
+    whose local date falls outside this month are left out and counted.
     """
     param = request.args.get("parameter", "pm25")
     standard = request.args.get("standard")
