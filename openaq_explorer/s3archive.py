@@ -157,20 +157,13 @@ def fetch_day_counted(location_id: int, year: int, month: int, day: int) -> tupl
 MONTH_WORKERS = 6   # bounded: polite to the public bucket, ~6x fewer serial waits
 
 
-def fetch_month_counted(location_id: int, year: int, month: int,
-                        workers: int = MONTH_WORKERS) -> tuple[list[dict], int]:
-    """Fetch every day file of a month concurrently.
-
-    Returns (rows in calendar-day order, total rejected rows). All-or-nothing:
-    the first failure cancels the files not yet started and is raised, so a
-    partial month is never returned.
-    """
-    import calendar
+def _fetch_days(location_id: int, days: list[tuple[int, int, int]],
+                workers: int) -> tuple[list[dict], int]:
+    """Fetch the given (year, month, day) files concurrently; all-or-nothing."""
     from concurrent.futures import ThreadPoolExecutor
-    days = range(1, calendar.monthrange(year, month)[1] + 1)
     rows, rejected = [], 0
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = [pool.submit(fetch_day_counted, location_id, year, month, d) for d in days]
+        futures = [pool.submit(fetch_day_counted, location_id, y, m, d) for (y, m, d) in days]
         try:
             for f in futures:
                 day_rows, day_rejected = f.result()
@@ -181,6 +174,49 @@ def fetch_month_counted(location_id: int, year: int, month: int,
                 f.cancel()
             raise
     return rows, rejected
+
+
+def fetch_month_counted(location_id: int, year: int, month: int,
+                        workers: int = MONTH_WORKERS) -> tuple[list[dict], int]:
+    """Fetch every day file of a month, plus the boundary files a station needs.
+
+    How a day file is grouped depends on the provider: Karve Road Pune's
+    2025-03-01 file holds only local 2025-03-01 rows at +05:30, while other
+    stations' files are UTC days. When the month's own files are UTC days, a
+    month's first and last local days are split across them - at +05:30 local
+    March 1 00:00-05:29 lives in the February 28 file, at -08:00 local March 31
+    16:00-23:59 lives in the April 1 file - so both neighbouring files are then
+    fetched to complete those two days. A local date outside the month in the
+    month's own files is the evidence of that split; without it the files
+    already hold whole local days and nothing extra is read.
+
+    Returns (rows in calendar-day order, total rejected rows). A missing
+    neighbour is simply absent: its hours show up as lower coverage on the edge
+    day instead of the day silently looking complete. All-or-nothing: the first
+    failure cancels the files not yet started and is raised, so a partial month
+    is never returned.
+    """
+    import calendar
+    from datetime import date, timedelta
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    month_days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    rows, rejected = _fetch_days(
+        location_id, [(d.year, d.month, d.day) for d in month_days], workers)
+    lo, hi = first.isoformat(), last.isoformat()
+    if all(lo <= r["datetime"][:10] <= hi for r in rows):
+        return rows, rejected   # the files already hold whole local days
+    before, next_ = [], []
+    for edge, delta, target in ((first, -1, before), (last, 1, next_)):
+        try:
+            day = edge + timedelta(days=delta)
+        except (OverflowError, ValueError):
+            continue            # year 1 and year 9999 have no neighbouring day
+        target.append((day.year, day.month, day.day))
+    prev_rows, prev_rejected = _fetch_days(location_id, before, workers) if before else ([], 0)
+    next_rows, next_rejected = _fetch_days(location_id, next_, workers) if next_ else ([], 0)
+    return (prev_rows + rows + next_rows,
+            rejected + prev_rejected + next_rejected)
 
 
 def parse_day_csv(text: str) -> list[dict]:
