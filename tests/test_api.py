@@ -73,6 +73,43 @@ def test_empty_standard_param_means_no_standard(client, monkeypatch):
     assert "standard" not in r.json and "n_exceedance" not in r.json
 
 
+def test_days_outside_the_requested_month_are_left_out_and_reported(client, monkeypatch):
+    # A UTC day file spans two local dates away from UTC: March's first file at
+    # UTC-8 starts on local Feb 28, and its last file runs into local Apr 1.
+    def fetch(lid, y, m, d):
+        if d == 1:
+            return [dict(datetime=f"2025-02-28T{h:02d}:00:00-08:00", parameter="pm25",
+                         units="µg/m³", value=100.0) for h in range(8)], 0
+        if d == 15:
+            return [dict(datetime=f"2025-03-15T{h:02d}:00:00-08:00", parameter="pm25",
+                         units="µg/m³", value=10.0) for h in range(24)], 0
+        if d == 31:
+            return [dict(datetime=f"2025-04-01T{h:02d}:00:00-08:00", parameter="pm25",
+                         units="µg/m³", value=100.0) for h in range(24)], 0
+        return [], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/1/month/2025/3?parameter=pm25&standard=us_24h").json
+    assert [d["date"] for d in r["days"]] == ["2025-03-15"]
+    assert r["n_days"] == 1 and r["n_edge_days_outside_month"] == 2
+    # Apr 1 has full coverage and a mean above the threshold; counting it here
+    # would count the same day again in the April view.
+    assert r["n_exceedance"] == 0 and r["exceedance_days"] == []
+
+
+def test_partial_first_day_of_the_month_is_kept(client, monkeypatch):
+    # At UTC+5:30 the March 1 UTC file starts at local 05:30, so local Mar 1
+    # arrives thin but real: it is a day of this month and stays.
+    def fetch(lid, y, m, d):
+        if d == 1:
+            return [dict(datetime=f"2025-03-01T{h:02d}:30:00+05:30", parameter="pm25",
+                         units="µg/m³", value=10.0) for h in range(5, 24)], 0
+        return [], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/1/month/2025/3?parameter=pm25").json
+    assert [d["date"] for d in r["days"]] == ["2025-03-01"]
+    assert r["days"][0]["n_samples"] == 19 and r["n_edge_days_outside_month"] == 0
+
+
 def test_rejected_rows_summed_across_days(client, monkeypatch):
     monkeypatch.setattr(web.s3archive, "fetch_day_counted",
                         lambda lid, y, m, d: ([], 2 if d in (1, 2) else 0))
