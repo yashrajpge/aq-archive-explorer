@@ -16,7 +16,8 @@ hidden.
   the 2023-24 gap visible). Staleness badges: green (data through last ~2 months), amber
   (≤ 1 year old), red (older).
 - **Daily detail on demand.** Pick a station and month: the app reads that month's
-  day-files from the archive and shows daily mean/min/max with per-day sample counts
+  day-files from the archive (plus a neighbouring file when a station's day files are not
+  whole local days) and shows daily mean/min/max with per-day sample counts
   and sampling coverage (coverage is cadence-aware: the day's expected sample count
   is derived from its observed spacing - hourly, 30-min, 15-min, 10-min, 5-min,
   1-min and any other sub-hourly schedule each count against their own full-day
@@ -72,7 +73,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 105 tests
+python -m pytest tests/ -q     # 110 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -174,11 +175,17 @@ tests/           unit tests over parsing, aggregation, flags, standards
 
 Archive record layout: `records/csv.gz/locationid={id}/year={yyyy}/month={mm}/location-{id}-{yyyymmdd}.csv.gz`,
 each a gzipped CSV of measurements with location name, coordinates, parameter, units and
-timezone-aware timestamps. Daily stats group by each record's own local date, so the
-month's first and last days can be partial (their other hours sit in the neighbouring
-month's files) and simply show lower coverage. Day-series whose local date falls outside
-the month you asked for are left out of that view and counted in the response, since they
-belong to the neighbouring month - counting them in both would double-count a boundary day.
+timezone-aware timestamps. Daily stats group by each record's own local date, so a month
+view holds only that month's local days; day-series whose local date falls outside it are
+left out and counted in the response, since they belong to the neighbouring month.
+
+How a day file is grouped depends on the provider. Most hold one whole local day (Karve
+Road Pune's 2025-03-01 file contains only local 2025-03-01 rows at +05:30), but some carry
+rows from two local dates (station 6140341 at -08:00 does). When a month's own files
+contain a local date outside the month, the month's first and last local days are split
+across files, so the two neighbouring day files are read as well and both edge days come
+out complete. A neighbouring file the archive does not have shows up as lower coverage on
+that edge day, never as a day that silently looks complete.
 
 ## Data attribution and honesty notes
 
