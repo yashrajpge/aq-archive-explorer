@@ -222,7 +222,7 @@ async function loadMonth(lid) {
   const thin = d.days.filter(x => x.coverage < 2/3).length;
   // Notes that do not depend on a reference level stay shared between the
   // exceedance summary and the no-reference-level summary.
-  const rejectedNote = d.n_rejected_rows ? ` · <b style="color:var(--amber)">${d.n_rejected_rows} archive row(s) rejected as invalid (all parameters this month); sample counts may be understated</b>` : '';
+  const rejectedNote = d.n_rejected_rows ? ` · <b style="color:var(--amber)">${d.n_rejected_rows} archive row(s) rejected as invalid (all parameters in the month's files); sample counts may be understated</b>` : '';
   const suspectNote = d.n_suspect ? ` · <b style="color:var(--amber)">${d.n_suspect} suspect day(s): one constant reading all day - a stuck-sensor sign` +
     (d.standard && d.n_suspect_exceedance ? ` (${d.n_suspect_exceedance} of them counted above the threshold)` : '') + '</b>' : '';
   const spikeNote = (() => { const sp = d.days.filter(x => x.vmax > 1000).length;
