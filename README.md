@@ -153,6 +153,13 @@ level does not re-read the archive. Past months are effectively immutable; the
 current month can lag newly archived files by up to those 10 minutes. Failures
 are never cached - an archive error is retried against the archive, not replayed.
 
+The station catalog is decoded once per file version. Parsing the catalog and its part
+files takes about 4 ms for the shipped 1,573 stations, and `/api/stations` used to pay that
+on every request, so each keystroke in the search box re-decoded the whole catalog. The
+parsed list is now kept until a catalog file changes on disk (path, mtime and size of every
+`data/catalog*.json`), so a re-harvest is picked up without a restart. A malformed catalog
+is never cached as an answer: it answers 502 on every request until it is re-harvested.
+
 A day file belongs to one location, so a row carrying a different location_id is dropped
 and counted as rejected rather than folded into this station's statistics. A malformed or
 unreadable station catalog answers with a JSON 502 naming the catalog, instead of a bare
