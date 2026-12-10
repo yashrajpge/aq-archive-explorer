@@ -140,7 +140,13 @@ def fetch_day(location_id: int, year: int, month: int, day: int) -> list[dict]:
 
 
 def fetch_day_counted(location_id: int, year: int, month: int, day: int) -> tuple[list[dict], int]:
-    """Return (valid rows, rejected row count); a missing file gives ([], 0)."""
+    """Return (valid rows, rejected row count); a missing file gives ([], 0).
+
+    A day file belongs to one location, so a row carrying another location_id
+    means the archive served something else: those rows are dropped and counted
+    as rejected rather than folded into this station's means, coverage or
+    exceedance counts.
+    """
     key = (f"records/csv.gz/locationid={location_id}/year={year:04d}/"
            f"month={month:02d}/location-{location_id}-{year:04d}{month:02d}{day:02d}.csv.gz")
     url = f"{BUCKET}/{key}"
@@ -151,7 +157,9 @@ def fetch_day_counted(location_id: int, year: int, month: int, day: int) -> tupl
             return [], 0
         raise
     text = gzip.decompress(raw).decode("utf-8")
-    return parse_day_csv_counted(text)
+    rows, rejected = parse_day_csv_counted(text)
+    kept = [r for r in rows if r["location_id"] == location_id]
+    return kept, rejected + len(rows) - len(kept)
 
 
 MONTH_WORKERS = 6   # bounded: polite to the public bucket, ~6x fewer serial waits
