@@ -35,18 +35,40 @@ _MONTH_CACHE_LOCK = threading.Lock()
 def _fetch_month_counted(lid: int, year: int, month: int):
     """fetch_month_counted with a bounded TTL cache; failures are never cached."""
     key = (lid, year, month)
-    now = time.monotonic()
     with _MONTH_CACHE_LOCK:
         hit = _MONTH_CACHE.get(key)
-        if hit is not None and now - hit[0] < MONTH_CACHE_TTL:
+        if hit is not None and time.monotonic() - hit[0] < MONTH_CACHE_TTL:
             return hit[1]
     result = s3archive.fetch_month_counted(lid, year, month)
     with _MONTH_CACHE_LOCK:
         if len(_MONTH_CACHE) >= MONTH_CACHE_MAX and key not in _MONTH_CACHE:
             oldest = min(_MONTH_CACHE, key=lambda k: _MONTH_CACHE[k][0])
             del _MONTH_CACHE[oldest]
-        _MONTH_CACHE[key] = (now, result)
+        # Stamped when stored, not when the read began: a 30-second archive
+        # read used to shave 30 seconds off its own cache lifetime.
+        _MONTH_CACHE[key] = (time.monotonic(), result)
     return result
+
+
+COVERAGE_CACHE_TTL = 600      # seconds
+COVERAGE_CACHE_MAX = 64       # distinct stations held at once
+_COVERAGE_CACHE: dict = {}    # location_id -> (stored_at, Coverage)
+_COVERAGE_CACHE_LOCK = threading.Lock()
+
+
+def _coverage_cached(lid: int):
+    """get_coverage with the same bounded TTL policy as month reads."""
+    with _COVERAGE_CACHE_LOCK:
+        hit = _COVERAGE_CACHE.get(lid)
+        if hit is not None and time.monotonic() - hit[0] < COVERAGE_CACHE_TTL:
+            return hit[1]
+    cov = s3archive.get_coverage(lid)
+    with _COVERAGE_CACHE_LOCK:
+        if len(_COVERAGE_CACHE) >= COVERAGE_CACHE_MAX and lid not in _COVERAGE_CACHE:
+            oldest = min(_COVERAGE_CACHE, key=lambda k: _COVERAGE_CACHE[k][0])
+            del _COVERAGE_CACHE[oldest]
+        _COVERAGE_CACHE[lid] = (time.monotonic(), cov)
+    return cov
 
 
 _CATALOG_CACHE: dict = {"stamp": None, "stations": []}
@@ -145,8 +167,14 @@ def api_stations():
 
 @app.get("/api/station/<int:lid>/coverage")
 def api_coverage(lid: int):
-    """Live month-granular coverage straight from the archive."""
-    cov = s3archive.get_coverage(lid)
+    """Month-granular coverage from the archive, cached for COVERAGE_CACHE_TTL.
+
+    One listing request per station is cheap, but clicking a station, a station
+    link, or the same station again re-listed it every time. Coverage is
+    month-granular and gains a month only when the archive publishes one, so a
+    short cache is safe; failures are never cached.
+    """
+    cov = _coverage_cached(lid)
     return jsonify({
         "location_id": lid,
         "window": cov.window_str(),
