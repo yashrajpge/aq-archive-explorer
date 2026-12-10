@@ -110,6 +110,13 @@ Changing parameters clears the previous chart and summary; a result still loadin
 for the previous selection is ignored. Parameters without a reference level show
 an explanation rather than a comparison against another pollutant's threshold.
 
+A month response also names every parameter its files hold (`available_parameters`).
+Asking for a parameter the month does not carry is not an error: the API answers 200 with
+zero days plus that list, and the UI says which parameters the month does hold instead of
+drawing an empty chart. On the real archive, location 5661 for 2025-03 holds nine
+parameters (co, no, no2, o3, pm10, pm25, relativehumidity, so2, temperature); a request for
+`pm1` there returns zero days and that list.
+
 The API independently rejects a mismatched parameter/standard pair, unknown
 standard, or invalid year/month with JSON and HTTP 400 before fetching day files.
 Omitting `standard` still allows raw daily summaries without exceedance counts.
