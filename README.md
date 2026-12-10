@@ -167,6 +167,12 @@ parsed list is now kept until a catalog file changes on disk (path, mtime and si
 `data/catalog*.json`), so a re-harvest is picked up without a restart. A malformed catalog
 is never cached as an answer: it answers 502 on every request until it is re-harvested.
 
+A station's coverage (one listing request) is cached for the same 10 minutes as a month
+read, at most 64 stations at once, so clicking the same station again does not re-list the
+archive; a station that gained a month in the archive can lag that long. Failures are not
+cached. Three coverage reads of the same station now make one archive request instead of
+three.
+
 A day file belongs to one location, so a row carrying a different location_id is dropped
 and counted as rejected rather than folded into this station's statistics. A malformed or
 unreadable station catalog answers with a JSON 502 naming the catalog, instead of a bare
