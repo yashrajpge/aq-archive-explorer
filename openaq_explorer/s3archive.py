@@ -66,16 +66,29 @@ ATTEMPTS = 3
 _sleep = time.sleep
 
 
+MAX_RESPONSE_BYTES = 24 * 1024 * 1024   # real bodies are far smaller (see README)
+
+
+class ResponseTooLarge(OSError):
+    """An archive response bigger than any real one.
+
+    Read with a cap so a wrong URL that answers with a huge body cannot take
+    the process down with it. Subclasses OSError so the app still answers a
+    JSON 502, and it is never retried: the same body would come back.
+    """
+
+
 def _get(url: str, timeout: float = 30.0) -> bytes:
     """GET with up to ATTEMPTS tries on transient failures (timeouts, dropped
     connections, short reads, HTTP 429/5xx), backing off 0.5s then 1s. Other
     HTTP errors, including 404, are raised at once. After the last try the
-    failure is raised as an OSError so callers see one error family."""
+    failure is raised as an OSError so callers see one error family. A body
+    above MAX_RESPONSE_BYTES is refused rather than held in memory."""
     req = urllib.request.Request(url, headers=UA)
     for attempt in range(ATTEMPTS):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read()
+                body = r.read(MAX_RESPONSE_BYTES + 1)   # one byte past the cap
         except urllib.error.HTTPError as e:
             if e.code not in RETRY_STATUS or attempt == ATTEMPTS - 1:
                 raise
@@ -84,6 +97,11 @@ def _get(url: str, timeout: float = 30.0) -> bytes:
                 if isinstance(e, OSError):
                     raise
                 raise ConnectionError(f"incomplete archive response: {e!r}") from e
+        else:
+            if len(body) > MAX_RESPONSE_BYTES:
+                raise ResponseTooLarge(
+                    f"archive response larger than {MAX_RESPONSE_BYTES} bytes: {url}")
+            return body
         _sleep(0.5 * 2 ** attempt)
     raise AssertionError("unreachable")
 
