@@ -234,3 +234,43 @@ def test_month_names_the_parameters_its_files_hold(client, monkeypatch):
     assert r["n_days"] == 1 and r["available_parameters"] == ["pm10", "pm25"]
 
 
+def test_coverage_is_cached_between_requests(client, monkeypatch):
+    calls = []
+
+    def cov(lid):
+        calls.append(lid)
+        return web.s3archive.Coverage(location_id=lid, months=[(2025, 1), (2025, 2)])
+    monkeypatch.setattr(web.s3archive, "get_coverage", cov)
+    web._COVERAGE_CACHE.clear()
+    for _ in range(3):
+        r = client.get("/api/station/7/coverage")
+        assert r.json["n_months"] == 2 and r.json["months"] == ["2025-01", "2025-02"]
+    assert calls == [7]
+
+
+def test_expired_coverage_entry_is_relisted(client, monkeypatch):
+    calls = []
+
+    def cov(lid):
+        calls.append(lid)
+        return web.s3archive.Coverage(location_id=lid, months=[(2025, 1)])
+    monkeypatch.setattr(web.s3archive, "get_coverage", cov)
+    web._COVERAGE_CACHE.clear()
+    client.get("/api/station/7/coverage")
+    web._COVERAGE_CACHE[7] = (time.monotonic() - web.COVERAGE_CACHE_TTL - 1,
+                              web.s3archive.Coverage(location_id=7, months=[(2025, 1)]))
+    client.get("/api/station/7/coverage")
+    assert calls == [7, 7]
+
+
+def test_failed_coverage_read_is_not_cached(client, monkeypatch):
+    calls = []
+
+    def broken(lid):
+        calls.append(lid)
+        raise OSError("archive down")
+    monkeypatch.setattr(web.s3archive, "get_coverage", broken)
+    web._COVERAGE_CACHE.clear()
+    for _ in range(2):
+        assert client.get("/api/station/7/coverage").status_code == 502
+    assert calls == [7, 7]
