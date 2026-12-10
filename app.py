@@ -6,6 +6,7 @@ the archive's actual coverage window, never a 'live' claim).
 
 Run:  python app.py  ->  http://localhost:5000
 """
+import glob
 import os
 import threading
 import time
@@ -48,10 +49,47 @@ def _fetch_month_counted(lid: int, year: int, month: int):
     return result
 
 
+_CATALOG_CACHE: dict = {"stamp": None, "stations": []}
+_CATALOG_LOCK = threading.Lock()
+
+
+def _catalog_stamp() -> tuple:
+    """Identity of the catalog files on disk: path, mtime and size of each.
+
+    The catalog is split across part files, so a stamp that watched only
+    catalog.json would miss a re-harvest that rewrote a part. Stat costs are
+    trivial next to decoding ~1600 stations, and a changed stamp is the only
+    thing that invalidates the parsed list.
+    """
+    stamp = []
+    for name in sorted(glob.glob(os.path.join(os.path.dirname(CATALOG_PATH), "catalog*.json"))):
+        try:
+            st = os.stat(name)
+        except OSError:
+            continue        # vanished between glob and stat: next request re-stamps
+        stamp.append((os.path.abspath(name), st.st_mtime_ns, st.st_size))
+    return tuple(stamp)
+
+
 def _catalog():
+    """Parsed catalog, decoded once per catalog file version.
+
+    /api/stations re-parsed the whole catalog (and its part files) on every
+    request, so each keystroke in the search box decoded ~1600 stations. The
+    parsed list is now kept until the files change. A parse failure is never
+    cached: a malformed catalog answers 502 every time until it is re-harvested.
+    """
     if not os.path.exists(CATALOG_PATH):
         return []
-    return catalog.load_catalog(CATALOG_PATH)
+    stamp = _catalog_stamp()
+    with _CATALOG_LOCK:
+        if _CATALOG_CACHE["stamp"] == stamp:
+            return _CATALOG_CACHE["stations"]
+    stations = catalog.load_catalog(CATALOG_PATH)
+    with _CATALOG_LOCK:
+        _CATALOG_CACHE["stamp"] = stamp
+        _CATALOG_CACHE["stations"] = stations
+    return stations
 
 
 @app.errorhandler(Exception)
