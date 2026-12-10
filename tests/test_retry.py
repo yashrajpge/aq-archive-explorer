@@ -85,3 +85,20 @@ def test_missing_day_file_still_means_no_data(scripted):
     install(http_error(404))
     assert s3archive.fetch_day_counted(1, 2025, 3, 1) == ([], 0)
     assert len(calls) == 1
+
+
+def test_oversized_response_is_refused_without_retry(scripted):
+    install, calls, sleeps = scripted
+    install(b"x" * (s3archive.MAX_RESPONSE_BYTES + 1))
+    with pytest.raises(s3archive.ResponseTooLarge) as caught:
+        s3archive._get(URL)
+    assert "larger than" in str(caught.value)
+    # Not transient: reading the same body again would only be refused again.
+    assert len(calls) == 1 and sleeps == []
+
+
+def test_body_at_the_cap_is_accepted(scripted):
+    install, calls, _ = scripted
+    body = b"x" * s3archive.MAX_RESPONSE_BYTES
+    install(body)
+    assert s3archive._get(URL) == body and len(calls) == 1
