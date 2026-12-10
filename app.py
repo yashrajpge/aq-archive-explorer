@@ -190,6 +190,10 @@ def api_month(lid: int, year: int, month: int):
     month_stats = [s for s in all_stats if s.date.startswith(prefix)]
     n_edge_outside = len(all_stats) - len(month_stats)
     stats = [s for s in month_stats if s.parameter == param]
+    # Which parameters the month's files actually hold: a station can measure
+    # pm10 here and not pm25, and an empty chart with no explanation is the
+    # worst answer to that. A valid parameter with no series is not an error.
+    available_parameters = sorted({s.parameter for s in month_stats})
     n_other_units = 0
     if st is not None:
         # A threshold in one unit must never be compared with values in another.
@@ -205,6 +209,8 @@ def api_month(lid: int, year: int, month: int):
         "n_days_other_units": n_other_units,
         # day-series dropped because their local date is outside this month
         "n_edge_days_outside_month": n_edge_outside,
+        # every parameter the month's files hold, whatever was requested
+        "available_parameters": available_parameters,
     }
     out["n_suspect"] = sum(1 for s in stats if s.suspect)
     if st is not None:
