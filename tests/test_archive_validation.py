@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from openaq_explorer import aggregate
+from openaq_explorer import aggregate, s3archive
 from openaq_explorer.s3archive import parse_day_csv
 
 
@@ -164,3 +164,22 @@ def test_list_days_rejects_impossible_day_keys(monkeypatch):
     monkeypatch.setattr(s3archive, "_get", lambda url: body)
     with pytest.raises(s3archive.CorruptListingError):
         catalog._list_days(1, 2025, 3)
+
+
+def test_rows_for_another_location_are_rejected_not_mixed(monkeypatch):
+    # A day file belongs to one location; a foreign row is archive trouble, not
+    # a reading of this station.
+    import gzip
+    text = csv_text({}, {"location_id": "2"})
+    monkeypatch.setattr(s3archive, "_get", lambda url: gzip.compress(text.encode()))
+    rows, rejected = s3archive.fetch_day_counted(1, 2025, 3, 1)
+    assert [r["location_id"] for r in rows] == [1]
+    assert rejected == 1
+
+
+def test_a_missing_day_file_is_empty_not_a_rejection(monkeypatch):
+    import urllib.error
+    def missing(url):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    monkeypatch.setattr(s3archive, "_get", missing)
+    assert s3archive.fetch_day_counted(1, 2025, 3, 1) == ([], 0)
