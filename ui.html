@@ -242,8 +242,10 @@ async function loadMonth(lid) {
       rejectedNote + edgeNote;
     $('dTable').querySelector('tbody').innerHTML = '';
     $('dTable').style.display = 'none';
+    $('chart').style.display = 'none';   // an empty chart box reads as a bug
     return;
   }
+  $('chart').style.display = '';
   if (d.standard) {
     $('dSum').innerHTML =
       `<b>${d.n_days}</b> local days · <b class="exc">${d.n_exceedance}</b> days above ` +
