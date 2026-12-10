@@ -218,3 +218,19 @@ def test_repaired_catalog_is_served_after_a_malformed_one(client, monkeypatch, t
     assert r.status_code == 200 and r.json["count"] == 1
 
 
+def test_month_names_the_parameters_its_files_hold(client, monkeypatch):
+    # pm25 requested for a month that only carries pm10: not an error, and the
+    # response says what the month does hold so the UI can explain itself.
+    def fetch(lid, y, m, d):
+        if d != 1:
+            return [], 0
+        return [dict(datetime=f"2025-03-01T{h:02d}:00:00+00:00", parameter=p,
+                     units="µg/m³", value=10.0)
+                for p in ("pm10", "pm25") for h in range(24)], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/1/month/2025/3?parameter=o3").json
+    assert r["n_days"] == 0 and r["available_parameters"] == ["pm10", "pm25"]
+    r = client.get("/api/station/1/month/2025/3?parameter=pm25").json
+    assert r["n_days"] == 1 and r["available_parameters"] == ["pm10", "pm25"]
+
+
