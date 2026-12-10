@@ -1,5 +1,8 @@
 """Offline API regression tests for pollutant-safe reference comparisons."""
+import json
+import os
 import sys
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -172,3 +175,46 @@ def test_non_archive_errors_keep_normal_handling(client):
     assert client.get("/api/nope").status_code == 404
     assert client.get("/api/station/x/coverage").status_code == 404
     assert client.get("/api/station/1/month/2025/13?parameter=pm25").status_code == 400
+
+
+def _station_dict(i: int) -> dict:
+    return {"location_id": i, "name": f"S{i}, Pune - P{i}", "station": f"S{i}",
+            "city": "Pune", "provider": f"P{i}", "lat": 18.5, "lon": 73.8,
+            "parameters": ["pm25"], "first_month": "2025-01",
+            "last_month": "2025-03", "n_months": 3}
+
+
+def test_catalog_is_parsed_once_per_file_version(client, monkeypatch, tmp_path):
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps({"stations": [_station_dict(1)]}))
+    monkeypatch.setattr(web, "CATALOG_PATH", str(path))
+    web._CATALOG_CACHE.update({"stamp": None, "stations": []})
+    parses = []
+    real = web.catalog.load_catalog
+    monkeypatch.setattr(web.catalog, "load_catalog",
+                        lambda p: parses.append(p) or real(p))
+    # Three searches decode the catalog once: the parsed list is reused.
+    for _ in range(3):
+        assert client.get("/api/stations").json["count"] == 1
+    assert len(parses) == 1
+    # A re-harvest rewrites the file; the next request picks it up.
+    path.write_text(json.dumps({"stations": [_station_dict(1), _station_dict(2)]}))
+    os.utime(path, (time.time() + 5, time.time() + 5))
+    assert client.get("/api/stations").json["count"] == 2
+    assert len(parses) == 2
+
+
+def test_repaired_catalog_is_served_after_a_malformed_one(client, monkeypatch, tmp_path):
+    # A parse failure must not be cached as the answer: fixing the file has to
+    # show up on the next request, not after a restart.
+    path = tmp_path / "catalog.json"
+    path.write_text("{not json")
+    monkeypatch.setattr(web, "CATALOG_PATH", str(path))
+    web._CATALOG_CACHE.update({"stamp": None, "stations": []})
+    assert client.get("/api/stations").status_code == 502
+    path.write_text(json.dumps({"stations": [_station_dict(1)]}))
+    os.utime(path, (time.time() + 5, time.time() + 5))
+    r = client.get("/api/stations")
+    assert r.status_code == 200 and r.json["count"] == 1
+
+
