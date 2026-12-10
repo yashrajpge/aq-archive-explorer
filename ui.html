@@ -231,6 +231,19 @@ async function loadMonth(lid) {
   // months; those days are left out here (they belong to that month's view).
   const edgeNote = d.n_edge_days_outside_month
     ? ` · ${d.n_edge_days_outside_month} day-series from the neighbouring month(s) left out of this view` : '';
+  if (!d.n_days) {
+    // The parameter is valid but this month holds no series for it. Naming the
+    // parameters the files do hold beats an empty chart with no explanation.
+    const have = d.available_parameters || [];
+    $('dSum').innerHTML =
+      `No ${esc(d.parameter)} day-series in the archive files for ${d.year}-${String(d.month).padStart(2, '0')}` +
+      (have.length ? ` · this month's files hold: <b>${have.map(esc).join(', ')}</b>`
+                   : " · this month's files hold no valid rows") +
+      rejectedNote + edgeNote;
+    $('dTable').querySelector('tbody').innerHTML = '';
+    $('dTable').style.display = 'none';
+    return;
+  }
   if (d.standard) {
     $('dSum').innerHTML =
       `<b>${d.n_days}</b> local days · <b class="exc">${d.n_exceedance}</b> days above ` +
