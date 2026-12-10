@@ -73,7 +73,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 110 tests
+python -m pytest tests/ -q     # 116 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -152,6 +152,11 @@ station-month within 10 minutes are served from a small in-process cache (at mos
 level does not re-read the archive. Past months are effectively immutable; the
 current month can lag newly archived files by up to those 10 minutes. Failures
 are never cached - an archive error is retried against the archive, not replayed.
+
+A day file belongs to one location, so a row carrying a different location_id is dropped
+and counted as rejected rather than folded into this station's statistics. A malformed or
+unreadable station catalog answers with a JSON 502 naming the catalog, instead of a bare
+error page.
 
 These checks prevent invalid records from poisoning daily means or coverage.
 They do not certify sensor accuracy, correct units, or complete data. The month
