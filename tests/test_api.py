@@ -148,6 +148,26 @@ def test_archive_failures_return_json_502(client, monkeypatch, exc):
         assert r.status_code == 502 and r.is_json and r.json["error"]
 
 
+@pytest.mark.parametrize("body", [
+    "{not json",                       # unparseable
+    '{"note": "no stations key"}',      # missing the stations list
+    '{"stations": [{"name": "x"}]}',    # station missing required fields
+])
+def test_malformed_catalog_returns_a_json_502(client, monkeypatch, tmp_path, body):
+    bad = tmp_path / "catalog.json"
+    bad.write_text(body)
+    monkeypatch.setattr(web, "CATALOG_PATH", str(bad))
+    r = client.get("/api/stations")
+    assert r.status_code == 502 and r.is_json
+    assert "catalog could not be read" in r.json["error"]
+
+
+def test_missing_catalog_file_is_an_empty_list_not_an_error(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(web, "CATALOG_PATH", str(tmp_path / "absent.json"))
+    r = client.get("/api/stations")
+    assert r.status_code == 200 and r.json["count"] == 0 and r.json["stations"] == []
+
+
 def test_non_archive_errors_keep_normal_handling(client):
     assert client.get("/api/nope").status_code == 404
     assert client.get("/api/station/x/coverage").status_code == 404
