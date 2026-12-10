@@ -85,8 +85,16 @@ def api_standards():
 def api_stations():
     """Stations from the harvested catalog, optional ?q= name/city filter."""
     q = (request.args.get("q") or "").strip().lower()
+    try:
+        stations = _catalog()
+    except (ValueError, KeyError, TypeError, OSError):
+        # A malformed or unreadable catalog file (bad JSON, no "stations" key,
+        # unexpected fields, a missing part file) is a broken file, not an
+        # archive outage: say what it is instead of a bare 500.
+        return jsonify(error="The station catalog could not be read. It may be malformed; "
+                             "re-harvest it with scripts/bootstrap_catalog.py."), 502
     out = []
-    for s in _catalog():
+    for s in stations:
         if q and q not in s.name.lower() and q not in s.city.lower():
             continue
         out.append(s.to_json())
