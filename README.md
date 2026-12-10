@@ -73,7 +73,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 116 tests
+python -m pytest tests/ -q     # 124 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -145,6 +145,12 @@ calendar order; it is all-or-nothing, so one failed file fails the month.
 Archive requests are tried up to three times (0.5 s, then 1 s apart) on timeouts,
 dropped connections, short reads and HTTP 429/5xx; 404 means no data and other
 HTTP errors are not retried.
+
+A single archive response is read with a 24 MiB cap. Real bodies are far smaller - the
+largest day file measured was 5,861 bytes gzip (location 5631, 11 parameters) - so a body
+past the cap means the request did not return archive data at all. It is refused rather
+than held in memory, answers the same JSON 502 as other unreadable-archive failures, and
+is not retried, since the same body would come back.
 
 If the archive cannot be read (network error, timeout, truncated or undecodable
 file, or a listing whose XML or key layout is malformed), the API answers with a
