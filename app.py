@@ -193,6 +193,29 @@ def api_coverage(lid: int):
     })
 
 
+def _month_csv(out: dict) -> Response:
+    """A month's daily stats as CSV: the same numbers the UI shows, as a file.
+
+    Plain header plus one row per day-series, so a result can be checked or
+    charted elsewhere without copying numbers off the page.
+    """
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["date", "parameter", "units", "mean", "min", "max",
+                "n_samples", "expected_samples", "coverage", "suspect"])
+    for d in out["days"]:
+        w.writerow([d["date"], d["parameter"], d["units"],
+                    f"{d['mean']:.3f}", f"{d['vmin']:.3f}", f"{d['vmax']:.3f}",
+                    d["n_samples"], d["expected_samples"],
+                    f"{d['coverage']:.4f}", int(d["suspect"])])
+    name = (f"aq-{out['location_id']}-{out['year']:04d}-{out['month']:02d}-"
+            f"{out['parameter']}.csv")
+    return Response(buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 @app.get("/api/station/<int:lid>/month/<int:year>/<int:month>")
 def api_month(lid: int, year: int, month: int):
     """Daily aggregates for one station-month, one parameter.
@@ -258,6 +281,8 @@ def api_month(lid: int, year: int, month: int):
         out["n_exceedance"] = len(exc)
         out["n_valid_days"] = sum(1 for s in stats if s.coverage >= 2 / 3)
         out["n_suspect_exceedance"] = sum(1 for s in exc if s.suspect)
+    if (request.args.get("format") or "").strip().lower() == "csv":
+        return _month_csv(out)
     return jsonify(out)
 
 
