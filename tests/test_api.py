@@ -274,3 +274,23 @@ def test_failed_coverage_read_is_not_cached(client, monkeypatch):
     for _ in range(2):
         assert client.get("/api/station/7/coverage").status_code == 502
     assert calls == [7, 7]
+
+
+def test_station_list_pages_with_offset(client, monkeypatch, tmp_path):
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps({"stations": [_station_dict(1), _station_dict(2), _station_dict(3)]}))
+    monkeypatch.setattr(web, "CATALOG_PATH", str(path))
+    web._CATALOG_CACHE.update({"stamp": None, "stations": []})
+    first = client.get("/api/stations").json
+    assert first["count"] == 3 and first["shown"] == 3 and first["offset"] == 0
+    # The list used to end at the page size; offset reaches the rest.
+    second = client.get("/api/stations?offset=2").json
+    assert second["count"] == 3 and second["shown"] == 1 and second["offset"] == 2
+    assert [s["location_id"] for s in second["stations"]] == [3]
+    assert client.get("/api/stations?offset=99").json["shown"] == 0
+
+
+@pytest.mark.parametrize("value", ["-1", "abc", "1.5"])
+def test_bad_offset_is_rejected(client, value):
+    r = client.get("/api/stations?offset=" + value)
+    assert r.status_code == 400 and "offset" in r.json["error"]
