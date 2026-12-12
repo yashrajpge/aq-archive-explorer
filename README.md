@@ -185,6 +185,11 @@ and `offset`, so a caller can reach the rest instead of the list ending at the p
 negative or non-numeric `offset` is a 400, not a silently empty page. The UI shows a "Load
 more" button while matches remain.
 
+Any month can be fetched as a file: `?format=csv` returns the same daily stats as a CSV
+download (`aq-<location>-<year>-<month>-<parameter>.csv`, one row per day-series, the
+numbers the page shows), with the same parameter/standard guard applied before any archive
+read.
+
 A day file belongs to one location, so a row carrying a different location_id is dropped
 and counted as rejected rather than folded into this station's statistics. A malformed or
 unreadable station catalog answers with a JSON 502 naming the catalog, instead of a bare
