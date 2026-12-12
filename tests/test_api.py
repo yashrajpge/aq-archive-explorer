@@ -294,3 +294,26 @@ def test_station_list_pages_with_offset(client, monkeypatch, tmp_path):
 def test_bad_offset_is_rejected(client, value):
     r = client.get("/api/stations?offset=" + value)
     assert r.status_code == 400 and "offset" in r.json["error"]
+
+
+def test_month_csv_download(client, monkeypatch):
+    def fetch(lid, y, m, d):
+        if d != 1:
+            return [], 0
+        return [dict(datetime=f"2025-03-01T{h:02d}:00:00+00:00", parameter="pm25",
+                     units="µg/m³", value=10.0 + h) for h in range(24)], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/5661/month/2025/3?parameter=pm25&format=csv")
+    assert r.status_code == 200 and r.mimetype == "text/csv"
+    assert 'filename="aq-5661-2025-03-pm25.csv"' in r.headers["Content-Disposition"]
+    lines = r.get_data(as_text=True).strip().split("\n")
+    assert lines[0] == ("date,parameter,units,mean,min,max,n_samples,"
+                        "expected_samples,coverage,suspect")
+    assert lines[1] == "2025-03-01,pm25,µg/m³,21.500,10.000,33.000,24,24,1.0000,0"
+    assert len(lines) == 2
+
+
+def test_csv_keeps_the_same_parameter_guard_as_json(client, monkeypatch):
+    # A parameter/standard mismatch is rejected before any archive read, csv included.
+    r = client.get("/api/station/1/month/2025/3?parameter=pm10&standard=us_24h&format=csv")
+    assert r.status_code == 400 and r.is_json
