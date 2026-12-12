@@ -73,7 +73,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 124 tests
+python -m pytest tests/ -q     # 131 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -189,6 +189,13 @@ Any month can be fetched as a file: `?format=csv` returns the same daily stats a
 download (`aq-<location>-<year>-<month>-<parameter>.csv`, one row per day-series, the
 numbers the page shows), with the same parameter/standard guard applied before any archive
 read.
+
+Each day-series counts the readings below zero (`n_negative`), and the month reports
+`n_days_negative`; the UI warns when it is non-zero. A negative concentration is
+impossible for a mass measurement, but the readings stay in the archive view unclipped, so
+the count makes them visible instead of leaving them to be spotted in a table. The seven
+real day files I sampled across four stations while adding this held no negative reading,
+so this is a guard, not a fix for an observed defect.
 
 A day file belongs to one location, so a row carrying a different location_id is dropped
 and counted as rejected rather than folded into this station's statistics. A malformed or
