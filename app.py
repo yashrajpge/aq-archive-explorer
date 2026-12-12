@@ -281,6 +281,10 @@ def api_month(lid: int, year: int, month: int):
         out["n_exceedance"] = len(exc)
         out["n_valid_days"] = sum(1 for s in stats if s.coverage >= 2 / 3)
         out["n_suspect_exceedance"] = sum(1 for s in exc if s.suspect)
+    # Negative readings are physically impossible for a mass concentration but
+    # do appear in archived files; they are kept as archived, and this makes
+    # them visible per month instead of only inside the daily rows.
+    out["n_days_negative"] = sum(1 for s in stats if s.n_negative)
     if (request.args.get("format") or "").strip().lower() == "csv":
         return _month_csv(out)
     return jsonify(out)
