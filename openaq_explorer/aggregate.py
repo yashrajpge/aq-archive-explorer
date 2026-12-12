@@ -27,6 +27,7 @@ class DayStat:
     vmin: float
     vmax: float
     suspect: bool     # full-coverage day with a single constant reading (stuck-sensor sign)
+    n_negative: int = 0   # archived readings below zero, impossible for a mass concentration
 
 
 _UG_M3 = {"µg/m³", "μg/m³", "ug/m3", "µg/m3", "μg/m3"}  # micro sign, Greek mu, ASCII
@@ -103,6 +104,7 @@ def daily_stats(rows: list[dict], parameter: str | None = None) -> list[DayStat]
             coverage=min(1.0, n / exp),
             mean=sum(ts_means) / len(ts_means), vmin=min(vals), vmax=max(vals),
             suspect=constant and n >= 0.9 * exp,
+            n_negative=sum(1 for v in vals if v < 0),
         ))
     return out
 
