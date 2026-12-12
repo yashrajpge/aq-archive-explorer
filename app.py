@@ -12,7 +12,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 import zlib
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, Response, jsonify, request, send_file
 from werkzeug.exceptions import HTTPException
 
 from openaq_explorer import aggregate, catalog, s3archive, standards
@@ -143,8 +143,16 @@ def api_standards():
 
 @app.get("/api/stations")
 def api_stations():
-    """Stations from the harvested catalog, optional ?q= name/city filter."""
+    """Stations from the harvested catalog: optional ?q= name/city filter and
+    ?offset= to page past the first slice."""
     q = (request.args.get("q") or "").strip().lower()
+    raw_offset = request.args.get("offset")
+    try:
+        offset = int(raw_offset) if raw_offset not in (None, "") else 0
+    except (TypeError, ValueError):
+        return jsonify(error="offset must be a whole number of stations, 0 or more"), 400
+    if offset < 0:
+        return jsonify(error="offset must be a whole number of stations, 0 or more"), 400
     try:
         stations = _catalog()
     except (ValueError, KeyError, TypeError, OSError):
@@ -159,10 +167,12 @@ def api_stations():
             continue
         out.append(s.to_json())
     total = len(out)
-    # Cap listings so the landing page stays light on big catalogs; a search
-    # query is how you reach stations beyond the first page.
-    limit = min(total, 200) if q else min(total, 60)
-    return jsonify({"count": total, "shown": limit, "stations": out[:limit]})
+    # A page stays small so the landing page is light on big catalogs; offset
+    # is how a caller reaches the rest instead of the list ending silently.
+    page_size = min(total, 200) if q else min(total, 60)
+    page = out[offset:offset + page_size]
+    return jsonify({"count": total, "shown": len(page), "offset": offset,
+                    "stations": page})
 
 
 @app.get("/api/station/<int:lid>/coverage")
