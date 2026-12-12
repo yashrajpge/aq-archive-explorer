@@ -179,6 +179,12 @@ archive; a station that gained a month in the archive can lag that long. Failure
 cached. Three coverage reads of the same station now make one archive request instead of
 three.
 
+The station list pages. `/api/stations` takes `offset`, keeps a small page (60 stations when
+browsing, 200 for a search), and always reports `count` (every match), `shown` (this page)
+and `offset`, so a caller can reach the rest instead of the list ending at the page size. A
+negative or non-numeric `offset` is a 400, not a silently empty page. The UI shows a "Load
+more" button while matches remain.
+
 A day file belongs to one location, so a row carrying a different location_id is dropped
 and counted as rejected rather than folded into this station's statistics. A malformed or
 unreadable station catalog answers with a JSON 502 naming the catalog, instead of a bare
