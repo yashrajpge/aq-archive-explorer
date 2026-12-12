@@ -317,3 +317,16 @@ def test_csv_keeps_the_same_parameter_guard_as_json(client, monkeypatch):
     # A parameter/standard mismatch is rejected before any archive read, csv included.
     r = client.get("/api/station/1/month/2025/3?parameter=pm10&standard=us_24h&format=csv")
     assert r.status_code == 400 and r.is_json
+
+
+def test_negative_readings_are_counted_per_day(client, monkeypatch):
+    def fetch(lid, y, m, d):
+        if d != 1:
+            return [], 0
+        vals = [-2.5] + [10.0] * 23
+        return [dict(datetime=f"2025-03-01T{h:02d}:00:00+00:00", parameter="pm25",
+                     units="µg/m³", value=v) for h, v in enumerate(vals)], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/1/month/2025/3?parameter=pm25").json
+    assert r["days"][0]["n_negative"] == 1 and r["n_days_negative"] == 1
+    assert r["days"][0]["vmin"] == -2.5      # kept as archived, not clipped
