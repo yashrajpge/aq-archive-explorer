@@ -27,6 +27,8 @@
   button { background: var(--accent); color: #062032; border: 0; border-radius: 8px;
            padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
+  a.dl { background: var(--accent); color: #062032; border-radius: 8px; padding: 9px 16px;
+         font-size: 14px; font-weight: 600; text-decoration: none; }
   .grid { display: grid; gap: 10px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
           padding: 13px 15px; cursor: pointer; }
@@ -88,6 +90,7 @@
         <select id="dParam"></select>
         <select id="dStd"></select>
         <button id="loadBtn">Load month</button>
+        <a id="csvLink" class="dl" style="display:none">Download CSV</a>
       </div>
       <canvas id="chart" width="940" height="260"></canvas>
       <div id="dSum" class="kv" style="margin-top:10px"></div>
@@ -223,9 +226,14 @@ async function loadMonth(lid) {
   if (!response.ok) {
     $('dSum').textContent = d.error || 'Could not load this month.';
     $('dTable').style.display = 'none';
+    $('csvLink').style.display = 'none';
     drawChart([], null);
     return;
   }
+  // The same numbers as a file, built from the request that just succeeded.
+  $('csvLink').href = `/api/station/${lid}/month/${y}/${m}?parameter=` +
+    `${encodeURIComponent(param)}&standard=${encodeURIComponent(stdKey)}&format=csv`;
+  $('csvLink').style.display = 'inline-block';
   drawChart(d.days, d.standard ? d.standard.threshold : null);
   const thin = d.days.filter(x => x.coverage < 2/3).length;
   // Notes that do not depend on a reference level stay shared between the
