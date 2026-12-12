@@ -75,6 +75,7 @@
   </div>
   <div id="status"></div>
   <div id="list" class="grid"></div>
+  <div id="more" style="margin-top:10px"></div>
 
   <div id="detail">
     <div class="panel">
@@ -117,21 +118,23 @@ function stalenessBadge(lastMonth) {
   return '<span class="badge b-old">ends ' + lastMonth + '</span>';
 }
 
-async function loadStations(q) {
+async function loadStations(q, offset = 0) {
   $('status').textContent = 'Loading stations…';
-  const r = await fetch('/api/stations' + (q ? '?q=' + encodeURIComponent(q) : ''));
+  const r = await fetch('/api/stations?offset=' + offset + (q ? '&q=' + encodeURIComponent(q) : ''));
   const d = await readJson(r);
   if (!r.ok) {
     // e.g. an unreadable catalog file: show the error, never a stuck spinner
     $('status').textContent = d.error || 'Could not load the station list.';
     $('list').innerHTML = '';
+    $('more').innerHTML = '';
     return;
   }
-  stations = d.stations;
+  stations = offset > 0 ? stations.concat(d.stations) : d.stations;
+  const shown = stations.length;
   $('status').textContent = q
-    ? (d.shown < d.count ? `Showing ${d.shown} of ${d.count}` : `${d.count}`) + ` stations matching “${q}”`
-    : (d.shown < d.count
-       ? `Showing ${d.shown} of ${d.count} stations in catalog - search to narrow`
+    ? (shown < d.count ? `Showing ${shown} of ${d.count}` : `${d.count}`) + ` stations matching “${q}”`
+    : (shown < d.count
+       ? `Showing ${shown} of ${d.count} stations in catalog - search to narrow, or load more`
        : `${d.count} stations in catalog`);
   $('list').innerHTML = stations.map((s, i) => `
     <div class="card" onclick="openStation(${i})">
@@ -140,6 +143,11 @@ async function loadStations(q) {
         coverage ${s.first_month} → ${s.last_month} (${s.n_months} months) ·
         ${s.lat == null ? 'coordinates unknown' : s.lat.toFixed(3) + ', ' + s.lon.toFixed(3)}</div>
     </div>`).join('');
+  // The list used to stop at the page size with no way to reach the rest.
+  $('more').innerHTML = shown < d.count
+    ? `<button id="moreBtn">Load ${Math.min(d.count - shown, d.shown)} more</button>` : '';
+  const moreBtn = $('moreBtn');
+  if (moreBtn) moreBtn.onclick = () => loadStations(q, shown);
 }
 // Parse a JSON reply; a non-JSON error page becomes a readable message.
 async function readJson(response) {
