@@ -308,6 +308,9 @@ def api_month(lid: int, year: int, month: int):
     # do appear in archived files; they are kept as archived, and this makes
     # them visible per month instead of only inside the daily rows.
     out["n_days_negative"] = sum(1 for s in stats if s.n_negative)
+    # Which days, not just how many: a count alone sends the reader hunting
+    # through the table for a negative minimum.
+    out["negative_days"] = [s.date for s in stats if s.n_negative]
     if (request.args.get("format") or "").strip().lower() == "csv":
         return _month_csv(out)
     return jsonify(out)
