@@ -296,7 +296,9 @@ def test_bad_offset_is_rejected(client, value):
     assert r.status_code == 400 and "offset" in r.json["error"]
 
 
-def test_month_csv_download(client, monkeypatch):
+def test_month_csv_download(client, monkeypatch, tmp_path):
+    # No catalog entry: the station column stays empty instead of guessing.
+    monkeypatch.setattr(web, "CATALOG_PATH", str(tmp_path / "absent.json"))
     def fetch(lid, y, m, d):
         if d != 1:
             return [], 0
@@ -307,14 +309,12 @@ def test_month_csv_download(client, monkeypatch):
     assert r.status_code == 200 and r.mimetype == "text/csv"
     assert 'filename="aq-5661-2025-03-pm25.csv"' in r.headers["Content-Disposition"]
     lines = r.get_data(as_text=True).strip().split("\n")
-    # Name the columns that must be there and check the values, rather than
-    # freezing the whole line: the file may grow a column without the numbers
-    # changing, and a test that fails on that is testing the wrong thing.
-    assert lines[0].split(",")[:10] == ["date", "parameter", "units", "mean", "min",
-                                        "max", "n_samples", "expected_samples",
-                                        "coverage", "suspect"]
-    assert lines[1].split(",")[:10] == ["2025-03-01", "pm25", "µg/m³", "21.500",
-                                        "10.000", "33.000", "24", "24", "1.0000", "0"]
+    assert lines[0] == ("date,parameter,units,mean,min,max,n_samples,"
+                        "expected_samples,coverage,suspect,n_negative,station,"
+                        "location_id,standard,n_rejected_rows")
+    # No catalog entry and no standard in this request: both columns stay empty.
+    assert lines[1] == ("2025-03-01,pm25,µg/m³,21.500,10.000,33.000,24,24,"
+                        "1.0000,0,0,,5661,,0")
     assert len(lines) == 2
 
 
@@ -335,3 +335,25 @@ def test_negative_readings_are_counted_per_day(client, monkeypatch):
     r = client.get("/api/station/1/month/2025/3?parameter=pm25").json
     assert r["days"][0]["n_negative"] == 1 and r["n_days_negative"] == 1
     assert r["days"][0]["vmin"] == -2.5      # kept as archived, not clipped
+
+
+def test_csv_carries_the_request_context(client, monkeypatch, tmp_path):
+    # A saved file has to say what it is after it leaves the page.
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps({"stations": [_station_dict(5661)]}))
+    monkeypatch.setattr(web, "CATALOG_PATH", str(path))
+    web._CATALOG_CACHE.update({"stamp": None, "stations": []})
+
+    def fetch(lid, y, m, d):
+        if d != 1:
+            return [], 1        # one rejected row, which the file must record
+        return [dict(datetime=f"2025-03-01T{h:02d}:00:00+00:00", parameter="pm25",
+                     units="µg/m³", value=70.0) for h in range(24)], 1
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/5661/month/2025/3?parameter=pm25&standard=india_24h&format=csv")
+    line = r.get_data(as_text=True).strip().split("\n")[1]
+    assert '"S5661, Pune - P5661"' in line
+    assert "India NAAQS 24h PM2.5 (60 µg/m³)" in line
+    # Rejected rows are summed across the month's files, so the file records
+    # them rather than showing bare numbers.
+    assert int(line.rsplit(",", 1)[1]) >= 1
