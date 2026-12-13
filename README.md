@@ -73,7 +73,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 131 tests
+python -m pytest tests/ -q     # 138 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -183,6 +183,10 @@ read, at most 64 stations at once, so clicking the same station again does not r
 archive; a station that gained a month in the archive can lag that long. Failures are not
 cached. Three coverage reads of the same station now make one archive request instead of
 three.
+
+Searching the station list matches the provider tag and the bare station name as well as the
+display name and city, so `q=MPCB-3379567` finds Karve Road Pune, which no name or city match
+ever would.
 
 The station list pages. `/api/stations` takes `offset`, keeps a small page (60 stations when
 browsing, 200 for a search), and always reports `count` (every match), `shown` (this page)
