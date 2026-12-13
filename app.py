@@ -163,7 +163,11 @@ def api_stations():
                              "re-harvest it with scripts/bootstrap_catalog.py."), 502
     out = []
     for s in stations:
-        if q and q not in s.name.lower() and q not in s.city.lower():
+        # Match the provider tag and the bare station name too: "MPCB-3379567"
+        # is how a station is identified in the archive, and it used to match
+        # nothing at all.
+        haystack = f"{s.name} {s.station} {s.city} {s.provider}".lower()
+        if q and q not in haystack:
             continue
         out.append(s.to_json())
     total = len(out)
