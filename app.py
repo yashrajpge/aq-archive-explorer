@@ -248,7 +248,9 @@ def api_month(lid: int, year: int, month: int):
     complete (their remaining hours sit in the neighbouring UTC files). Days
     whose local date falls outside this month are left out and counted.
     """
-    param = request.args.get("parameter", "pm25")
+    # Archive parameter names are lowercase. A deep link or a typed parameter
+    # in another case used to match nothing and read as an empty month.
+    param = (request.args.get("parameter") or "pm25").strip().lower()
     standard = request.args.get("standard")
     # Reject invalid comparisons before doing any archive requests.
     if not (1 <= year <= 9999 and 1 <= month <= 12):
@@ -259,7 +261,7 @@ def api_month(lid: int, year: int, month: int):
             st = standards.get(standard)
         except KeyError:
             return jsonify(error="unknown standard", choices=sorted(standards.STANDARDS)), 400
-        if st["parameter"] != param:
+        if st["parameter"].lower() != param:
             return jsonify(error="standard does not match requested parameter",
                            parameter=param, standard_parameter=st["parameter"]), 400
     rows, rejected = _fetch_month_counted(lid, year, month)
@@ -273,7 +275,7 @@ def api_month(lid: int, year: int, month: int):
     all_stats = aggregate.daily_stats(rows)
     month_stats = [s for s in all_stats if s.date.startswith(prefix)]
     n_edge_outside = len(all_stats) - len(month_stats)
-    stats = [s for s in month_stats if s.parameter == param]
+    stats = [s for s in month_stats if s.parameter.lower() == param]
     # Which parameters the month's files actually hold: a station can measure
     # pm10 here and not pm25, and an empty chart with no explanation is the
     # worst answer to that. A valid parameter with no series is not an error.
