@@ -188,7 +188,10 @@ more" button while matches remain.
 Any month can be fetched as a file: `?format=csv` returns the same daily stats as a CSV
 download (`aq-<location>-<year>-<month>-<parameter>.csv`, one row per day-series, the
 numbers the page shows), with the same parameter/standard guard applied before any archive
-read.
+read. Each row repeats the request's context - `station`, `location_id`, `standard`,
+`n_rejected_rows`, `n_negative` - so a saved file still says what it is; the station name is
+empty when the harvested catalog does not know that location, which is normal for a catalog
+that is a sample.
 
 Each day-series counts the readings below zero (`n_negative`), and the month reports
 `n_days_negative`; the UI warns when it is non-zero. A negative concentration is
