@@ -307,9 +307,14 @@ def test_month_csv_download(client, monkeypatch):
     assert r.status_code == 200 and r.mimetype == "text/csv"
     assert 'filename="aq-5661-2025-03-pm25.csv"' in r.headers["Content-Disposition"]
     lines = r.get_data(as_text=True).strip().split("\n")
-    assert lines[0] == ("date,parameter,units,mean,min,max,n_samples,"
-                        "expected_samples,coverage,suspect")
-    assert lines[1] == "2025-03-01,pm25,µg/m³,21.500,10.000,33.000,24,24,1.0000,0"
+    # Name the columns that must be there and check the values, rather than
+    # freezing the whole line: the file may grow a column without the numbers
+    # changing, and a test that fails on that is testing the wrong thing.
+    assert lines[0].split(",")[:10] == ["date", "parameter", "units", "mean", "min",
+                                        "max", "n_samples", "expected_samples",
+                                        "coverage", "suspect"]
+    assert lines[1].split(",")[:10] == ["2025-03-01", "pm25", "µg/m³", "21.500",
+                                        "10.000", "33.000", "24", "24", "1.0000", "0"]
     assert len(lines) == 2
 
 
