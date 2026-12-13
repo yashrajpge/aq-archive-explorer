@@ -389,3 +389,13 @@ def test_uppercase_parameter_still_checks_the_standard(client, monkeypatch):
     monkeypatch.setattr(web.s3archive, "fetch_day_counted", no_network)
     r = client.get("/api/station/1/month/2025/3?parameter=PM10&standard=us_24h")
     assert r.status_code == 400 and "does not match" in r.json["error"]
+
+
+def test_station_search_matches_the_provider_tag(client, monkeypatch, tmp_path):
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps({"stations": [_station_dict(1), _station_dict(2)]}))
+    monkeypatch.setattr(web, "CATALOG_PATH", str(path))
+    web._CATALOG_CACHE.update({"stamp": None, "stations": []})
+    # "P1" is only in station 1's provider tag, not in either name or city.
+    r = client.get("/api/stations?q=P1").json
+    assert r["count"] == 1 and r["stations"][0]["location_id"] == 1
