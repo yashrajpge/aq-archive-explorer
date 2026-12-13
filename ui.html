@@ -245,8 +245,13 @@ async function loadMonth(lid) {
     return sp ? ` · <b style="color:var(--amber)">${sp} day(s) peak above 1000 ${esc(d.days[0]?.units || 'µg/m³')} - beyond standard AQI scales, likely sensor faults, shown as archived</b>` : ''; })();
   // A station away from UTC has day files that spill into the neighbouring
   // months; those days are left out here (they belong to that month's view).
+  // Which days, not just how many: a count alone sends the reader hunting.
   const negativeNote = d.n_days_negative
-    ? ` · <b style="color:var(--amber)">${d.n_days_negative} day(s) hold negative readings, impossible for a mass concentration - kept as archived</b>` : '';
+    ? ` · <b style="color:var(--amber)">${d.n_days_negative} day(s) hold negative readings, impossible for a mass concentration - kept as archived` +
+      (d.negative_days && d.negative_days.length
+        ? ` (${d.negative_days.slice(0, 5).join(', ')}` +
+          (d.negative_days.length > 5 ? ` and ${d.negative_days.length - 5} more` : '') + ')'
+        : '') + '</b>' : '';
   const edgeNote = d.n_edge_days_outside_month
     ? ` · ${d.n_edge_days_outside_month} day-series from the neighbouring month(s) left out of this view` : '';
   if (!d.n_days) {
@@ -285,7 +290,8 @@ async function loadMonth(lid) {
   const tb = $('dTable').querySelector('tbody');
   tb.innerHTML = d.days.map(x => `
     <tr class="${x.suspect ? 'sus' : (x.coverage >= 2/3 && x.mean > (d.standard?.threshold ?? 1e9) ? 'exc' : '')}">
-      <td>${x.date}${x.suspect ? ' ⚠' : ''}</td><td>${x.mean.toFixed(1)}</td><td>${x.vmin.toFixed(1)}</td>
+      <td>${x.date}${x.suspect ? ' ⚠' : ''}</td><td>${x.mean.toFixed(1)}</td>
+      <td>${x.vmin < 0 ? '<b style="color:var(--amber)">' + x.vmin.toFixed(1) + '</b>' : x.vmin.toFixed(1)}</td>
       <td>${x.vmax.toFixed(1)}</td><td>${x.n_samples}/${x.expected_samples}</td>
       <td>${(x.coverage*100).toFixed(0)}%</td></tr>`).join('');
   $('dTable').style.display = 'table';
