@@ -117,6 +117,11 @@ drawing an empty chart. On the real archive, location 5661 for 2025-03 holds nin
 parameters (co, no, no2, o3, pm10, pm25, relativehumidity, so2, temperature); a request for
 `pm1` there returns zero days and that list.
 
+A parameter is matched without regard to case or surrounding spaces: `parameter=PM25` returns
+the same month as `pm25` and reports the parameter as the archive spells it, instead of
+looking like an empty month. The parameter/standard check compares the same way, so
+`parameter=PM10&standard=us_24h` is still rejected.
+
 The API independently rejects a mismatched parameter/standard pair, unknown
 standard, or invalid year/month with JSON and HTTP 400 before fetching day files.
 Omitting `standard` still allows raw daily summaries without exceedance counts.
