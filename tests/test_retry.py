@@ -102,3 +102,31 @@ def test_body_at_the_cap_is_accepted(scripted):
     body = b"x" * s3archive.MAX_RESPONSE_BYTES
     install(body)
     assert s3archive._get(URL) == body and len(calls) == 1
+
+
+def http_error_with(code, headers):
+    return urllib.error.HTTPError("u", code, "x", headers, None)
+
+
+@pytest.mark.parametrize("code", [429, 503])
+def test_retry_after_is_honoured(scripted, code):
+    install, calls, sleeps = scripted
+    install(http_error_with(code, {"Retry-After": "2"}), b"ok")
+    assert s3archive._get(URL) == b"ok"
+    assert sleeps == [2.0] and len(calls) == 2
+
+
+def test_retry_after_is_capped(scripted):
+    install, calls, sleeps = scripted
+    install(http_error_with(503, {"Retry-After": "600"}), b"ok")
+    assert s3archive._get(URL) == b"ok"
+    assert sleeps == [s3archive.RETRY_AFTER_CAP]
+
+
+def test_unreadable_retry_after_falls_back_to_the_fixed_backoff(scripted):
+    # An HTTP-date is the other legal form of the header and cannot be read as
+    # a number of seconds; the fixed backoff is the honest fallback.
+    install, calls, sleeps = scripted
+    install(http_error_with(503, {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}), b"ok")
+    assert s3archive._get(URL) == b"ok"
+    assert sleeps == [0.5]
