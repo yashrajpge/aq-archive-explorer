@@ -193,23 +193,46 @@ def api_coverage(lid: int):
     })
 
 
+def _station_name(lid: int) -> str:
+    """Name from the harvested catalog, or "" when the catalog does not know it.
+
+    The catalog is a sample of the archive, so an unknown location is normal and
+    must not turn a download into an error.
+    """
+    try:
+        for s in _catalog():
+            if s.location_id == lid:
+                return s.name
+    except (ValueError, KeyError, TypeError, OSError):
+        return ""
+    return ""
+
+
 def _month_csv(out: dict) -> Response:
     """A month's daily stats as CSV: the same numbers the UI shows, as a file.
 
-    Plain header plus one row per day-series, so a result can be checked or
-    charted elsewhere without copying numbers off the page.
+    Each row repeats the request's own context (station, location, standard,
+    rejected rows) so a saved file still says what it is after it leaves the
+    page. Repeating it per row keeps the file plain CSV - no comment lines that
+    a spreadsheet would render as data - at the cost of a few repeated cells.
     """
     import csv
     import io
+    station = _station_name(out["location_id"])
+    standard = out["standard"]["label"] if out.get("standard") else ""
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(["date", "parameter", "units", "mean", "min", "max",
-                "n_samples", "expected_samples", "coverage", "suspect"])
+                "n_samples", "expected_samples", "coverage", "suspect",
+                "n_negative", "station", "location_id", "standard",
+                "n_rejected_rows"])
     for d in out["days"]:
         w.writerow([d["date"], d["parameter"], d["units"],
                     f"{d['mean']:.3f}", f"{d['vmin']:.3f}", f"{d['vmax']:.3f}",
                     d["n_samples"], d["expected_samples"],
-                    f"{d['coverage']:.4f}", int(d["suspect"])])
+                    f"{d['coverage']:.4f}", int(d["suspect"]),
+                    d.get("n_negative", 0), station, out["location_id"],
+                    standard, out["n_rejected_rows"]])
     name = (f"aq-{out['location_id']}-{out['year']:04d}-{out['month']:02d}-"
             f"{out['parameter']}.csv")
     return Response(buf.getvalue(), mimetype="text/csv",
