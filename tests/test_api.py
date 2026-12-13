@@ -369,3 +369,23 @@ def test_negative_days_are_listed_by_date(client, monkeypatch):
     monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
     r = client.get("/api/station/1/month/2025/3?parameter=pm25").json
     assert r["n_days_negative"] == 1 and r["negative_days"] == ["2025-03-01"]
+
+
+@pytest.mark.parametrize("asked", ["PM25", "Pm25", " pm25 "])
+def test_parameter_case_and_padding_do_not_empty_the_month(client, monkeypatch, asked):
+    def fetch(lid, y, m, d):
+        if d != 1:
+            return [], 0
+        return [dict(datetime=f"2025-03-01T{h:02d}:00:00+00:00", parameter="pm25",
+                     units="µg/m³", value=10.0) for h in range(24)], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get(f"/api/station/1/month/2025/3?parameter={asked}").json
+    assert r["n_days"] == 1 and r["parameter"] == "pm25"
+
+
+def test_uppercase_parameter_still_checks_the_standard(client, monkeypatch):
+    def no_network(*args):
+        raise AssertionError("mismatched comparison reached the archive")
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", no_network)
+    r = client.get("/api/station/1/month/2025/3?parameter=PM10&standard=us_24h")
+    assert r.status_code == 400 and "does not match" in r.json["error"]
