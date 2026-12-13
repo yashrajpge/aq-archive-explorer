@@ -198,7 +198,9 @@ Each day-series counts the readings below zero (`n_negative`), and the month rep
 impossible for a mass measurement, but the readings stay in the archive view unclipped, so
 the count makes them visible instead of leaving them to be spotted in a table. The seven
 real day files I sampled across four stations while adding this held no negative reading,
-so this is a guard, not a fix for an observed defect.
+so this is a guard, not a fix for an observed defect. The response lists the dates
+(`negative_days`), the summary names up to five of them, and a day whose minimum is below
+zero shows that minimum in amber in the table.
 
 A day file belongs to one location, so a row carrying a different location_id is dropped
 and counted as rejected rather than folded into this station's statistics. A malformed or
