@@ -63,7 +63,26 @@ class CorruptListingError(OSError):
 
 RETRY_STATUS = {429, 500, 502, 503, 504}   # S3 answers 503 SlowDown under load
 ATTEMPTS = 3
+RETRY_AFTER_CAP = 5.0     # seconds; a header must not stall a request for minutes
 _sleep = time.sleep
+
+
+def _retry_delay(exc: "urllib.error.HTTPError | None", attempt: int) -> float:
+    """Seconds to wait before the next try.
+
+    A 429 or 503 that names Retry-After is the archive saying when to come back,
+    so honour it, capped at RETRY_AFTER_CAP. An HTTP-date or junk value cannot
+    be read as a number and falls back to the fixed backoff (0.5 s, then 1 s),
+    which is also what a plain transient error gets.
+    """
+    if exc is not None:
+        raw = (exc.headers or {}).get("Retry-After")
+        if raw is not None:
+            try:
+                return max(0.0, min(float(raw), RETRY_AFTER_CAP))
+            except (TypeError, ValueError):
+                pass
+    return 0.5 * 2 ** attempt
 
 
 MAX_RESPONSE_BYTES = 24 * 1024 * 1024   # real bodies are far smaller (see README)
@@ -86,12 +105,14 @@ def _get(url: str, timeout: float = 30.0) -> bytes:
     above MAX_RESPONSE_BYTES is refused rather than held in memory."""
     req = urllib.request.Request(url, headers=UA)
     for attempt in range(ATTEMPTS):
+        retry_exc = None
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 body = r.read(MAX_RESPONSE_BYTES + 1)   # one byte past the cap
         except urllib.error.HTTPError as e:
             if e.code not in RETRY_STATUS or attempt == ATTEMPTS - 1:
                 raise
+            retry_exc = e
         except (OSError, http.client.HTTPException) as e:
             if attempt == ATTEMPTS - 1:
                 if isinstance(e, OSError):
@@ -102,7 +123,7 @@ def _get(url: str, timeout: float = 30.0) -> bytes:
                 raise ResponseTooLarge(
                     f"archive response larger than {MAX_RESPONSE_BYTES} bytes: {url}")
             return body
-        _sleep(0.5 * 2 ** attempt)
+        _sleep(_retry_delay(retry_exc, attempt))
     raise AssertionError("unreachable")
 
 
