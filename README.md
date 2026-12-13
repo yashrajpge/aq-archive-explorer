@@ -73,7 +73,7 @@ python app.py          # http://localhost:5000
 Tests (no network needed):
 
 ```bash
-python -m pytest tests/ -q     # 138 tests
+python -m pytest tests/ -q     # 142 tests
 ```
 
 Every push and pull request runs the same suite on GitHub Actions against Python 3.10
@@ -149,7 +149,10 @@ calendar order; it is all-or-nothing, so one failed file fails the month.
 
 Archive requests are tried up to three times (0.5 s, then 1 s apart) on timeouts,
 dropped connections, short reads and HTTP 429/5xx; 404 means no data and other
-HTTP errors are not retried.
+HTTP errors are not retried. A 429 or 503 that names `Retry-After` is honoured up to five
+seconds instead, since the archive is saying when to come back; the HTTP-date form of the
+header cannot be read as a number of seconds and falls back to the fixed backoff rather than
+guessing.
 
 A single archive response is read with a 24 MiB cap. Real bodies are far smaller - the
 largest day file measured was 5,861 bytes gzip (location 5631, 11 parameters) - so a body
