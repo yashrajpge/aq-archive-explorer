@@ -357,3 +357,15 @@ def test_csv_carries_the_request_context(client, monkeypatch, tmp_path):
     # Rejected rows are summed across the month's files, so the file records
     # them rather than showing bare numbers.
     assert int(line.rsplit(",", 1)[1]) >= 1
+
+
+def test_negative_days_are_listed_by_date(client, monkeypatch):
+    def fetch(lid, y, m, d):
+        if d not in (1, 2):
+            return [], 0
+        vals = ([-2.5] + [10.0] * 23) if d == 1 else [10.0] * 24
+        return [dict(datetime=f"2025-03-{d:02d}T{h:02d}:00:00+00:00", parameter="pm25",
+                     units="µg/m³", value=v) for h, v in enumerate(vals)], 0
+    monkeypatch.setattr(web.s3archive, "fetch_day_counted", fetch)
+    r = client.get("/api/station/1/month/2025/3?parameter=pm25").json
+    assert r["n_days_negative"] == 1 and r["negative_days"] == ["2025-03-01"]
